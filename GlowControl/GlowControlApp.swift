@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 @main struct GlowControlApp: App {
-    var body: some Scene { WindowGroup { ContentView().preferredColorScheme(.dark) } }
+    var body: some Scene { WindowGroup { LocalControlView().preferredColorScheme(.dark) } }
 }
 @MainActor final class Controller: ObservableObject {
     @Published var devices: [GoveeDevice] = []
