@@ -1,126 +1,313 @@
+import HomeKit
 import SwiftUI
-import Network
 import UIKit
 
-private final class LocalSender {
-    private var connection: NWConnection?
-    private var token = UUID()
-    func send(to ip: String, command: String, data: [String: Any], completion: @escaping (String) -> Void) {
-        connection?.cancel()
-        let current = UUID()
-        token = current
-        guard let address = IPv4Address(ip), let payload = try? JSONSerialization.data(withJSONObject: ["msg": ["cmd": command, "data": data]]) else {
-            completion("Invalid device address or command."); return
-        }
-        let parameters = NWParameters.udp
-        parameters.requiredInterfaceType = .wifi
-        let c = NWConnection(host: .ipv4(address), port: 4003, using: parameters)
-        connection = c
-        func finish(_ message: String) {
-            guard self.token == current else { return }
-            self.token = UUID()
-            c.stateUpdateHandler = nil
-            c.cancel()
-            self.connection = nil
-            completion(message)
-        }
-        c.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                c.send(content: payload, completion: .contentProcessed { error in
-                    finish(error.map { $0.localizedDescription } ?? "Sent via Wi-Fi. Check the physical lights; UDP does not confirm execution.")
-                })
-            case .failed(let error): finish(error.localizedDescription)
-            default: break
-            }
-        }
-        c.start(queue: .main)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish("Connection timed out. Check Wi-Fi and Local Network permission.") }
-    }
-}
-
 struct LocalControlView: View {
+    @StateObject private var model = ControlModel()
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var address = ""
-    @State private var connectedAddress: String?
-    @State private var authorized = false
+    @State private var ownerApproved = false
     @State private var brightness = 75.0
-    @State private var color = Color(red: 1, green: 0.7, blue: 0.35)
-    @State private var status = "Ask the device owner to enable LAN Control and provide the H7025 local address."
-    @State private var sending = false
-    @State private var sender = LocalSender()
-    private let accent = Color.cyan
-    private var validAddress: Bool {
-        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return false }
-        let n = parts.compactMap { UInt8($0) }
-        guard n.count == 4, n[3] != 0, n[3] != 255 else { return false }
-        return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168)
-    }
+    @State private var color = RGB(r: 255, g: 163, b: 92).swiftUIColor
+    @State private var favoriteName = ""
+    @State private var namingFavorite = false
+    @State private var pairing = false
+    @State private var pairingResult: String?
+    @State private var showSetup = false
+
+    private let tint = Color(red: 0.39, green: 0.94, blue: 0.83)
+    private var editable: Bool { model.state != nil && !model.busy }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("LOCAL WI-FI").font(.caption.bold()).tracking(3).foregroundStyle(accent)
-                    Text("Outdoor lights").font(.largeTitle.bold())
-                    Text("Govee H7025 · Direct control").foregroundStyle(.secondary)
-                    VStack(spacing: 12) {
-                        Image(systemName: "lightbulb.led.fill").font(.system(size: 60)).foregroundStyle(color).shadow(color: color.opacity(0.65), radius: 25)
-                        Text(connectedAddress == nil ? "Set up local access" : "Local address configured").font(.headline)
-                        Text("Color preview · not live device state").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity).padding(26).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
-                    if connectedAddress == nil {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Owner-approved setup").font(.headline)
-                            Text("Enable LAN Control in the owner's Govee Home device settings. Enter the local IP supplied by the owner.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            TextField("Device IPv4 address", text: $address).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never).textFieldStyle(.roundedBorder)
-                            Toggle("Owner approved LAN control for this device", isOn: $authorized)
-                            Button("Configure local connection") {
-                                connectedAddress = address
-                                status = "Address configured. Use the controls to test the physical device."
-                            }.buttonStyle(.borderedProminent).disabled(!authorized || !validAddress)
-                        }.padding(17).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
-                    } else {
-                        HStack {
-                            Button { send("turn", ["value": 1]) } label: { Label("On", systemImage: "power").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                            Button { send("turn", ["value": 0]) } label: { Text("Off").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
-                        }.disabled(sending)
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack { Label("Brightness", systemImage: "sun.max.fill"); Spacer(); Text("\(Int(brightness))%") }
-                            Slider(value: $brightness, in: 1...100, step: 1)
-                            Button("Apply brightness") { send("brightness", ["value": Int(brightness)]) }.buttonStyle(.borderedProminent)
-                        }.padding(17).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20)).disabled(sending)
-                        VStack(alignment: .leading, spacing: 14) {
-                            ColorPicker("Light color", selection: $color, supportsOpacity: false)
-                            HStack {
-                                ForEach([Color.red, .orange, .green, .cyan, .purple, .white].indices, id: \.self) { i in
-                                    let colors: [Color] = [.red, .orange, .green, .cyan, .purple, .white]
-                                    Button { color = colors[i] } label: { Circle().fill(colors[i]).frame(width: 30, height: 30) }.buttonStyle(.plain)
-                                }
-                            }
-                            Button("Apply color") {
-                                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                                if UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) {
-                                    send("colorwc", ["color": ["r": Int(r * 255), "g": Int(g * 255), "b": Int(b * 255)], "colorTemInKelvin": 0])
-                                }
-                            }.buttonStyle(.borderedProminent)
-                        }.padding(17).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20)).disabled(sending)
-                        Button("Disconnect", role: .destructive) {
-                            connectedAddress = nil; authorized = false; address = ""; status = "Disconnected."
-                        }.disabled(sending)
+                VStack(alignment: .leading, spacing: 18) {
+                    hero
+                    if model.selected != nil {
+                        controls
+                        presets
+                        automation
                     }
-                    HStack(alignment: .top) { if sending { ProgressView() }; Text(status).font(.footnote).foregroundStyle(.secondary) }
-                }.padding(20)
-            }.background(Color(red: 0.04, green: 0.07, blue: 0.12).ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
-        }.tint(accent)
-    }
-    private func send(_ command: String, _ data: [String: Any]) {
-        guard authorized, let ip = connectedAddress, !sending else { return }
-        sending = true
-        status = "Sending locally…"
-        sender.send(to: ip, command: command, data: data) { result in
-            status = result
-            sending = false
+                    if model.selected == nil || showSetup { setup }
+                    Label(model.message, systemImage: model.state == nil ? "info.circle" : "wifi")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Connection status, " + model.message)
+                }
+                .padding(20)
+            }
+            .background {
+                LinearGradient(colors: [Color(red: 0.07, green: 0.12, blue: 0.17), Color(red: 0.03, green: 0.05, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+            }
+            .navigationTitle("Glow Control")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if model.selected != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(showSetup ? "Done" : "Devices") { showSetup.toggle() }
+                    }
+                }
+            }
         }
+        .tint(tint)
+        .task(id: phase) {
+            if phase == .active { await model.run() }
+            if phase == .background { model.pause() }
+        }
+        .onChange(of: model.selected?.id) { _, _ in
+            if let status = model.state {
+                brightness = Double(max(1, status.brightness))
+                color = status.color.swiftUIColor
+            }
+        }
+        .alert("Save favorite", isPresented: $namingFavorite) {
+            TextField("Name", text: $favoriteName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                if let rgb = color.rgb {
+                    model.addFavorite(name: favoriteName, color: rgb, brightness: Int(brightness))
+                }
+            }
+        } message: {
+            Text("Save the color and brightness from the editors.")
+        }
+    }
+
+    private var hero: some View {
+        let active = model.state?.isOn == true
+        let accent = active ? (model.state?.color.swiftUIColor ?? tint) : tint
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Outdoor lights").font(.largeTitle.bold())
+                    Text(model.selected.map { "H7025  ·  \($0.ip)" } ?? "Govee H7025")
+                        .font(.subheadline.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if model.busy { ProgressView() }
+            }
+            Canvas { context, size in
+                var wire = Path()
+                wire.move(to: CGPoint(x: 0, y: 8))
+                wire.addQuadCurve(to: CGPoint(x: size.width, y: 8), control: CGPoint(x: size.width / 2, y: 87))
+                context.stroke(wire, with: .color(.white.opacity(0.35)), lineWidth: 1.5)
+                for index in 1...8 {
+                    let t = CGFloat(index) / 9
+                    let x = size.width * t
+                    let y = 8 + 158 * t * (1 - t)
+                    let bulb = CGRect(x: x - 5, y: y + 3, width: 10, height: 18)
+                    if active {
+                        let halo = bulb.insetBy(dx: -12, dy: -9)
+                        context.fill(Path(ellipseIn: halo), with: .radialGradient(
+                            Gradient(colors: [accent.opacity(0.62), accent.opacity(0)]),
+                            center: CGPoint(x: bulb.midX, y: bulb.midY), startRadius: 2, endRadius: 18
+                        ))
+                    }
+                    context.fill(Path(roundedRect: bulb, cornerRadius: 6), with: .color(active ? accent : .gray.opacity(0.65)))
+                }
+            }
+            .frame(height: 76)
+            .accessibilityHidden(true)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.state?.color)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.state?.isOn)
+            Text(model.state.map { $0.isOn ? "On · \($0.brightness)%" : "Off" } ?? (model.selected == nil ? "Ready to connect" : "Awaiting live status"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(accent)
+        }
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var controls: some View {
+        panel("Controls") {
+            HStack {
+                Button {
+                    if let state = model.state { send([.power(!state.isOn)]) }
+                } label: {
+                    Label(model.state?.isOn == true ? "Turn off" : "Turn on", systemImage: "power")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!editable)
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise").padding(4)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Refresh live status")
+                .disabled(model.busy)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                LabeledContent("Brightness", value: "\(Int(brightness))%")
+                Slider(value: $brightness, in: 1...100, step: 1)
+                    .accessibilityLabel("Brightness")
+                Button("Apply brightness") { send([.brightness(Int(brightness))]) }
+                ColorPicker("RGB color", selection: $color, supportsOpacity: false)
+                Button("Apply color") {
+                    if let rgb = color.rgb { send([.color(rgb)]) }
+                }
+                if let status = model.state {
+                    Button("Copy live color and brightness") {
+                        color = status.color.swiftUIColor
+                        brightness = Double(max(1, status.brightness))
+                    }
+                    .font(.footnote)
+                }
+            }
+            .disabled(!editable)
+        }
+    }
+
+    private var presets: some View {
+        panel("Favorites") {
+            ForEach(model.favorites) { favorite in
+                HStack {
+                    Circle().fill(favorite.color.swiftUIColor).frame(width: 14, height: 14)
+                    Button(favorite.name) { send([.color(favorite.color), .brightness(favorite.brightness)]) }
+                        .disabled(!editable)
+                    Spacer()
+                    Text("\(favorite.brightness)%").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    Button(role: .destructive) { model.removeFavorite(favorite) } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("Delete \(favorite.name)")
+                }
+            }
+            Button { favoriteName = ""; namingFavorite = true } label: {
+                Label("Save editor settings", systemImage: "heart")
+            }
+        }
+    }
+
+    private var automation: some View {
+        panel("Effects & timer") {
+            Button(model.ambient ? "Stop Aurora" : "Start Aurora", systemImage: "waveform.path") {
+                model.toggleAmbient()
+            }
+            .disabled(!model.ambient && (!editable || model.state?.isOn != true))
+            if let timer = model.timer {
+                HStack {
+                    Text("Turn off in")
+                    Text(timer, style: .timer).monospacedDigit()
+                    Spacer()
+                    Button("Cancel") { model.cancelTimer() }
+                }
+            } else {
+                Menu("Set off timer") {
+                    ForEach([5, 15, 30, 60], id: \.self) { minutes in
+                        Button("\(minutes) minutes") { model.setTimer(minutes: minutes) }
+                    }
+                }
+                .disabled(model.state == nil)
+            }
+            Text("Aurora changes the whole string. Keep Glow Control open for effects and timers.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var setup: some View {
+        panel("Connections") {
+            Text("Enable LAN Control in Govee Home and join the same Wi-Fi network.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            Toggle("I have permission to control this light", isOn: $ownerApproved)
+            Button("Find nearby H7025 lights", systemImage: "wifi") {
+                Task { await model.discover() }
+            }
+            .disabled(!ownerApproved || model.busy)
+            ForEach(model.nearby) { device in
+                Button("Connect to H7025 · \(device.ip)") { connect(device) }
+                    .disabled(!ownerApproved || model.busy)
+            }
+            TextField("Device IPv4 address", text: $address)
+                .textContentType(.none)
+                .keyboardType(.numbersAndPunctuation)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .textFieldStyle(.roundedBorder)
+            Button("Connect by IP") { connect(LANDevice(ip: enteredIP, device: nil)) }
+                .buttonStyle(.borderedProminent)
+                .disabled(!ownerApproved || !LAN.isPrivateAddress(enteredIP) || model.busy)
+            ForEach(model.devices.filter { $0.id != model.selected?.id }) { device in
+                Button("Reconnect · \(device.ip)") { connect(device) }.disabled(model.busy)
+            }
+            if model.selected != nil {
+                Button("Forget this light", role: .destructive) { model.forget() }
+                    .disabled(model.busy)
+            }
+            Divider()
+            Button("Pair Matter in Apple Home", systemImage: "house") { pairMatter() }
+                .disabled(!ownerApproved || pairing)
+            Text("Use the light’s Matter setup code when iOS asks. Apple Home controls accessories paired through this flow.")
+                .font(.footnote).foregroundStyle(.secondary)
+            if let pairingResult { Text(pairingResult).font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var enteredIP: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func send(_ commands: [LANCommand]) {
+        Task { await model.send(commands) }
+    }
+
+    private func connect(_ device: LANDevice) {
+        Task {
+            await model.connect(device)
+            if model.selected?.id == device.id && model.state != nil {
+                showSetup = false
+            }
+        }
+    }
+
+    private func pairMatter() {
+        guard HMAccessorySetupManager.isSupported else {
+            pairingResult = "Accessory setup is unavailable. Use Add Accessory in Apple Home."
+            return
+        }
+        pairing = true
+        let request = HMAccessorySetupRequest()
+        request.suggestedAccessoryName = "Outdoor lights"
+        HMAccessorySetupManager().performAccessorySetup(using: request) { result, error in
+            let detail = error?.localizedDescription
+            let added = result != nil
+            Task { @MainActor in
+                pairing = false
+                pairingResult = detail ?? (added ? "Accessory added to Apple Home." : "Setup ended without adding an accessory.")
+            }
+        }
+    }
+
+    private func panel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline)
+            content()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+private extension RGB {
+    var swiftUIColor: Color {
+        Color(red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255)
+    }
+}
+
+private extension Color {
+    var rgb: RGB? {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        func byte(_ value: CGFloat) -> UInt8 {
+            UInt8((max(0, min(1, value)) * 255).rounded())
+        }
+        return RGB(r: byte(red), g: byte(green), b: byte(blue))
     }
 }

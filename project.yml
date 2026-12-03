@@ -11,10 +11,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.glowcontrol.h7025
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Glow Control
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Glow Control sends commands to your authorized outdoor lights over local Wi-Fi.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: '1.1'
-        CURRENT_PROJECT_VERSION: '2'
+        MARKETING_VERSION: '1.2'
+        CURRENT_PROJECT_VERSION: '3'
         SWIFT_VERSION: '5.0'
         TARGETED_DEVICE_FAMILY: '1'
