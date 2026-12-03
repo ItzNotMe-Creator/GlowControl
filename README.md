@@ -1,10 +1,10 @@
-# Glow Control
-Independent native SwiftUI controller for owner-authorized Govee H7025 lights. Uses the official HTTPS developer API for device discovery, status, power, brightness and RGB. Static color presets, not animated Govee scenes. Internet access required.
+# Glow Control 1.1 — local Wi-Fi
+Native iPhone controller for owner-authorized Govee H7025 lights. Uses the official LAN API and direct Wi-Fi UDP, with no cloud or API key. The previous cloud implementation remains in source but is not the active interface.
+
+## Setup
+Have the owner enable LAN Control for the H7025 in Govee Home and supply its local IPv4 address. Connect the phone to the same Wi-Fi network. Enter the address and grant iOS Local Network permission. Test power, brightness and color. The app does not discover devices automatically and UDP send completion is not a device acknowledgement. No live state or animated scenes in this version. Use only the address of the authorized device.
 
 ## Build
-The GitHub Actions workflow builds an unsigned IPA on macOS. Download GlowControl-IPA from the Actions run, extract GlowControl.ipa and sign/install using Sideloadly.
+GitHub Actions generates an unsigned IPA on macOS. Download GlowControl-IPA from the run, extract GlowControl.ipa and sign/install with Sideloadly.
 
-## Connect
-Obtain an owner-authorized Govee API key using https://developer.govee.com/reference/apply-you-govee-api-key . API keys may have account-wide permissions. Enter the key in the app, never in the repository. Select the H7025 returned by the API. Key is kept only in memory. Refresh device state to verify commands. No LAN scanning or bypassing pairing.
-
-iOS compilation and physical-device testing are separate checks. No credentials included.
+Protocol documentation: https://app-h5.govee.com/user-manual/wlan-guide
