@@ -1,10 +1,31 @@
-# Glow Control 1.1 — local Wi-Fi
-Native iPhone controller for owner-authorized Govee H7025 lights. Uses the official LAN API and direct Wi-Fi UDP, with no cloud or API key. The previous cloud implementation remains in source but is not the active interface.
+# Glow Control
 
-## Setup
-Have the owner enable LAN Control for the H7025 in Govee Home and supply its local IPv4 address. Connect the phone to the same Wi-Fi network. Enter the address and grant iOS Local Network permission. Test power, brightness and color. The app does not discover devices automatically and UDP send completion is not a device acknowledgement. No live state or animated scenes in this version. Use only the address of the authorized device.
+Native SwiftUI control for owner-authorized Govee H7025 outdoor lights. The app talks directly to the light over local Wi-Fi using Govee’s documented UDP protocol. No Govee API key is required.
 
-## Build
-GitHub Actions generates an unsigned IPA on macOS. Download GlowControl-IPA from the run, extract GlowControl.ipa and sign/install with Sideloadly.
+## Connect from iPhone
 
-Protocol documentation: https://app-h5.govee.com/user-manual/wlan-guide
+1. Switch on **LAN Control** for the H7025 in Govee Home. Connect the iPhone to the same local network as the light.
+2. Install the unsigned **GlowControl.ipa** from the macOS build with Sideloadly. Open Glow Control and confirm you have permission to control the light.
+3. For a standard Sideloadly installation, enter the light’s IPv4 address from your router’s connected-device list and choose **Connect by IP**. Grant iOS **Local Network** access when asked. With an Apple-approved multicast provisioning profile, use **Find nearby H7025 lights** and choose your device.
+
+Connection is saved after a status reply. Glow Control polls while open and retries automatically. A device selected through multicast discovery can be rediscovered by its advertised ID after an address change, provided multicast is available. If you connect manually and DHCP changes the light’s address, reconnect using its new address. A DHCP reservation prevents that extra step. When controls time out, check LAN Control, app permission under **Settings → Privacy & Security → Local Network**, and whether the network isolates clients.
+
+## Features and limits
+
+- Status, whole-string power, brightness and RGB use the official LAN commands. Command feedback compares a subsequent status reply with the requested setting. UDP itself provides no acknowledgement.
+- Favorites save RGB and brightness on the iPhone. Aurora sends successive whole-string RGB commands. The off timer and Aurora run while Glow Control is open and are cleared when the app goes to the background.
+- Govee documents Bluetooth and Matter support for the H7025. **Pair Matter in Apple Home** opens Apple’s commissioning sheet using the owner’s setup code. Paired accessories can be controlled in Apple Home. Glow Control’s own controls use LAN. Govee does not document a public H7025 Bluetooth control protocol in its LAN guide, so the app does not send proprietary Bluetooth commands.
+- The documented LAN commands cover the whole string. Use Govee Home for per-bulb controls and native scenes.
+- Physical H7025 and iPhone installation testing requires access to the owner’s local network and setup code.
+
+## Check the connection on Windows
+
+Run `scripts/Test-GlowControlLAN.ps1` from PowerShell on the same Wi-Fi. It discovers H7025 devices and reads status without changing the lights. If automatic adapter selection fails, pass `-LocalIP <PC Wi-Fi IPv4>`. If multicast is blocked, add `-DeviceIP <light IPv4>` to query the authorized address directly.
+
+## Build and provisioning
+
+GitHub Actions generates an unsigned IPA on macOS. Download **GlowControl-IPA**, extract **GlowControl.ipa**, and supply that file to Sideloadly.
+
+The IPA works with the documented unicast transport after iOS Local Network permission is granted. Multicast additionally needs an Apple-approved `com.apple.developer.networking.multicast` entitlement in both code signing and the matching provisioning profile. To build for a profile that grants it, set `CODE_SIGN_ENTITLEMENTS=Config/Multicast.entitlements` for the target during an Xcode signing build. The unsigned IPA workflow leaves this entitlement out so the app can be signed with a standard sideloading profile.
+
+[Govee LAN API](https://app-h5.govee.com/user-manual/wlan-guide) · [Apple local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) · [Govee H7025 specifications](https://us.govee.com/products/govee-outdoor-clear-bulb-string-lights)

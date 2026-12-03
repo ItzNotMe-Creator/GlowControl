@@ -264,10 +264,6 @@ struct LocalControlView: View {
     }
 
     private func pairMatter() {
-        guard HMAccessorySetupManager.isSupported else {
-            pairingResult = "Accessory setup is unavailable. Use Add Accessory in Apple Home."
-            return
-        }
         pairing = true
         let request = HMAccessorySetupRequest()
         request.suggestedAccessoryName = "Outdoor lights"

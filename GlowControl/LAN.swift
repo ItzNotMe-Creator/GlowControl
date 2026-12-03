@@ -132,6 +132,9 @@ enum LAN {
         let clock = ContinuousClock()
         for _ in 0..<2 {
             try Task.checkCancellation()
+            for _ in 0..<32 {
+                guard try socket.receive() != nil else { break }
+            }
             try socket.send(.status, ip: ip, port: 4003)
             let deadline = clock.now + .milliseconds(1000)
             while clock.now < deadline {
