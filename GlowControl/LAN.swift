@@ -166,11 +166,28 @@ enum LAN {
         throw LANError.timeout
     }
 
-    private final class Socket {
+    /// Fire-and-forget writes for live control (the magic wand). It never binds UDP 4002, so it
+    /// can run next to status reads. The H7025 kept up with 24 color writes at 80 ms intervals.
+    final class Sender {
+        private let socket: Socket
+        let ip: String
+
+        init(ip: String) throws {
+            guard LAN.isPrivateAddress(ip) else { throw LANError.invalidAddress }
+            socket = try Socket(bindStatusPort: false)
+            self.ip = ip
+        }
+
+        func send(_ command: LANCommand) throws {
+            try socket.send(command, ip: ip, port: 4003)
+        }
+    }
+
+    fileprivate final class Socket {
         let fd: Int32
         let interface: UInt32
 
-        init() throws {
+        init(bindStatusPort: Bool = true) throws {
             // en0 is the infrastructure Wi-Fi interface on iPhone.
             interface = if_nametoindex("en0")
             guard interface != 0 else { throw LANError.wifiUnavailable }
@@ -184,6 +201,7 @@ enum LAN {
                 guard fcntl(fd, F_SETFL, O_NONBLOCK) >= 0 else {
                     throw LANError.socket("Configure UDP socket", errno)
                 }
+                if bindStatusPort {
                 var address = Self.endpoint(ip: "0.0.0.0", port: 4002)
                 let result = withUnsafePointer(to: &address) {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -191,6 +209,7 @@ enum LAN {
                     }
                 }
                 guard result == 0 else { throw LANError.socket("Listen on UDP 4002", errno) }
+                }
             } catch {
                 Darwin.close(fd)
                 throw error

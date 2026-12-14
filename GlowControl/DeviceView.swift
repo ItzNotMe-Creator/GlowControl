@@ -2,7 +2,7 @@ import SwiftUI
 
 struct DeviceView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case color = "Color", white = "White", scenes = "Scenes", more = "More"
+        case color = "Color", white = "White", scenes = "Scenes", wand = "Wand", more = "More"
         var id: String { rawValue }
     }
 
@@ -33,6 +33,10 @@ struct DeviceView: View {
                 case .color: colorTab
                 case .white: whiteTab
                 case .scenes: scenesTab
+                case .wand:
+                    WandTab(model: model)
+                        .disabled(!connected)
+                        .opacity(connected ? 1 : 0.5)
                 case .more: moreTab
                 }
                 Label(model.message, systemImage: connected ? "wifi" : "info.circle")

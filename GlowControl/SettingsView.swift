@@ -1,10 +1,7 @@
-import HomeKit
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: ControlModel
-    @State private var pairing = false
-    @State private var pairingResult: String?
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -45,18 +42,6 @@ struct SettingsView: View {
                 Text("If the light stops responding")
             }
 
-            Section {
-                Button("Pair Matter in Apple Home", systemImage: "house") { pairMatter() }
-                    .disabled(pairing)
-                if let pairingResult {
-                    Text(pairingResult).font(.footnote).foregroundStyle(Theme.secondaryText)
-                }
-            } header: {
-                Text("Apple Home")
-            } footer: {
-                Text("Use the light’s Matter setup code when iOS asks. Glow Control’s own controls work over LAN either way.")
-            }
-
             Section("About") {
                 LabeledContent("Version", value: version)
                 Text("Glow Control is an independent app and is not made by or affiliated with Govee.")
@@ -67,19 +52,5 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Me")
-    }
-
-    private func pairMatter() {
-        pairing = true
-        let request = HMAccessorySetupRequest()
-        request.suggestedAccessoryName = model.deviceName
-        HMAccessorySetupManager().performAccessorySetup(using: request) { result, error in
-            let detail = error?.localizedDescription
-            let added = result != nil
-            Task { @MainActor in
-                pairing = false
-                pairingResult = detail ?? (added ? "Accessory added to Apple Home." : "Setup ended without adding an accessory.")
-            }
-        }
     }
 }

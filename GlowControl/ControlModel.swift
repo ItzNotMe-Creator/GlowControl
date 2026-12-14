@@ -232,6 +232,11 @@ final class ControlModel: ObservableObject {
         runningScene = nil
     }
 
+    /// Stops an animated scene so live control (the wand) is not overwritten.
+    func stopScene() {
+        runningScene = nil
+    }
+
     func setTimer(minutes: Int) {
         timer = Date.now.addingTimeInterval(Double(minutes) * 60)
     }
