@@ -7,7 +7,7 @@ struct RGB: Codable, Equatable {
     let b: UInt8
 }
 
-struct LightStatus: Codable {
+struct LightStatus: Codable, Equatable {
     let onOff: Int
     let brightness: Int
     let color: RGB
@@ -50,7 +50,7 @@ enum LANCommand {
 }
 
 enum LANError: LocalizedError {
-    case invalidAddress, wifiUnavailable, timeout, socket(String, Int32)
+    case invalidAddress, wifiUnavailable, timeout, localNetworkDenied, socket(String, Int32)
 
     var errorDescription: String? {
         switch self {
@@ -60,6 +60,8 @@ enum LANError: LocalizedError {
             return "Connect your iPhone to the same Wi-Fi network as the light."
         case .timeout:
             return "No status reply on UDP 4002. Check LAN Control, the device IP, Local Network permission, and Wi-Fi client isolation."
+        case .localNetworkDenied:
+            return "iOS is blocking local network access. Tap Allow when asked, or turn on Glow Control under Settings → Privacy & Security → Local Network. Also check that Wi-Fi is on."
         case .socket(let operation, let code):
             return "\(operation): \(String(cString: strerror(code))) (\(code)). Check Wi-Fi and the app’s Local Network permission."
         }
@@ -216,7 +218,14 @@ enum LAN {
                     }
                 }
             }
-            guard result == data.count else { throw LANError.socket("Send UDP to \(ip):\(port)", errno) }
+            guard result == data.count else {
+                let code = errno
+                // iOS reports a missing Local Network permission as an unreachable host.
+                if code == EHOSTUNREACH || code == ENETUNREACH || code == EPERM || code == EACCES {
+                    throw LANError.localNetworkDenied
+                }
+                throw LANError.socket("Send UDP to \(ip):\(port)", code)
+            }
         }
 
         func receive() throws -> (data: Data, ip: String)? {

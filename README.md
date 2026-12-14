@@ -10,6 +10,15 @@ Native SwiftUI control for owner-authorized Govee H7025 outdoor lights. The app 
 
 Connection is saved after a status reply. Glow Control polls while open and retries automatically. A device selected through multicast discovery can be rediscovered by its advertised ID after an address change, provided multicast is available. If you connect manually and DHCP changes the light’s address, reconnect using its new address. A DHCP reservation prevents that extra step. When controls time out, check LAN Control, app permission under **Settings → Privacy & Security → Local Network**, and whether the network isolates clients.
 
+## First test
+
+1. On the Windows PC, run `scripts/Test-GlowControlLAN.ps1`. The last two lines show the address for **Connect by IP** and the light's current power and brightness.
+2. Open Glow Control, switch on **I have permission to control this light**, enter that address and tap **Connect by IP**. Tap **Allow** when iOS asks for Local Network access; the app keeps trying until you do.
+3. The header shows power and brightness from the light, for example `Off · Brightness 100%`.
+4. Tap **Blue** under **Quick colors**. If the string is off, Glow Control turns it on first, then sets blue, and the header follows the light's own status reply.
+
+The brightness slider applies when you let go and otherwise follows the light's live brightness.
+
 ## Features and limits
 
 - Status, whole-string power, brightness and RGB use the official LAN commands. Command feedback compares a subsequent status reply with the requested setting. UDP itself provides no acknowledgement.

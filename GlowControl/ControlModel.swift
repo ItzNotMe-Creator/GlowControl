@@ -55,20 +55,33 @@ final class ControlModel: ObservableObject {
     }
 
     func connect(_ device: LANDevice) async {
-        guard !busy else { return }
-        busy = true
+        guard await acquire() else { return }
         defer { busy = false }
-        do {
-            let response = try await LAN.exchange(ip: device.ip)
-            timer = nil
-            ambient = false
-            remember(device)
-            state = response
-            message = "Status received over Wi-Fi."
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        } catch is CancellationError {
-        } catch {
-            message = error.localizedDescription
+        message = "Connecting to \(device.ip)…"
+        let clock = ContinuousClock()
+        let start = clock.now
+        while true {
+            do {
+                let response = try await LAN.exchange(ip: device.ip)
+                timer = nil
+                ambient = false
+                remember(device)
+                state = response
+                message = "Connected. Live status received over Wi-Fi."
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                return
+            } catch is CancellationError {
+                return
+            } catch LANError.localNetworkDenied where clock.now - start < .seconds(45) {
+                // The first send fails while iOS shows the Local Network prompt. Keep trying until it is allowed.
+                message = "Tap Allow when iOS asks for Local Network access. Waiting…"
+            } catch LANError.timeout where clock.now - start < .seconds(12) {
+                message = "No reply yet from \(device.ip). Trying again…"
+            } catch {
+                message = error.localizedDescription
+                return
+            }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
         }
     }
 
@@ -97,14 +110,18 @@ final class ControlModel: ObservableObject {
     }
 
     func send(_ commands: [LANCommand], feedback: Bool = true) async {
-        guard let selected, !busy else { return }
+        guard selected != nil else { return }
         if feedback { ambient = false }
-        busy = true
+        guard await acquire() else { return }
         defer { busy = false }
+        guard let selected else { return }
         do {
             var response = try await LAN.exchange(ip: selected.ip, commands: commands)
-            if !matches(response, commands: commands) {
-                try await Task.sleep(for: .milliseconds(350))
+            // The H7025 status can lag a command by about half a second, so check again before reporting a mismatch.
+            var checks = 0
+            while !matches(response, commands: commands), checks < 4 {
+                checks += 1
+                try await Task.sleep(for: .milliseconds(400))
                 response = try await LAN.exchange(ip: selected.ip)
             }
             state = response
@@ -187,6 +204,18 @@ final class ControlModel: ObservableObject {
         state = nil
         pause()
         message = "Light removed from this iPhone."
+    }
+
+    /// Waits briefly for a status poll to finish so a tap is not dropped.
+    private func acquire() async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while busy {
+            guard clock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        busy = true
+        return true
     }
 
     private func remember(_ device: LANDevice) {

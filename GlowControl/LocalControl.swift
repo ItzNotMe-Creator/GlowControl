@@ -15,9 +15,19 @@ struct LocalControlView: View {
     @State private var pairing = false
     @State private var pairingResult: String?
     @State private var showSetup = false
+    @State private var draggingBrightness = false
 
     private let tint = Color(red: 0.39, green: 0.94, blue: 0.83)
-    private var editable: Bool { model.state != nil && !model.busy }
+    // Commands wait for a running status poll, so controls stay enabled whenever live status is known.
+    private var editable: Bool { model.state != nil }
+
+    private static let swatches = [
+        Swatch(name: "Red", rgb: RGB(r: 255, g: 0, b: 0)),
+        Swatch(name: "Green", rgb: RGB(r: 0, g: 255, b: 0)),
+        Swatch(name: "Blue", rgb: RGB(r: 0, g: 0, b: 255)),
+        Swatch(name: "White", rgb: RGB(r: 255, g: 255, b: 255)),
+        Swatch(name: "Warm", rgb: RGB(r: 255, g: 141, b: 52))
+    ]
 
     var body: some View {
         NavigationStack {
@@ -61,6 +71,12 @@ struct LocalControlView: View {
                 brightness = Double(max(1, status.brightness))
                 color = status.color.swiftUIColor
             }
+        }
+        .onChange(of: model.state) { old, new in
+            guard let new else { return }
+            // The slider mirrors the light's live brightness; the color editor syncs when status first arrives.
+            if !draggingBrightness { brightness = Double(max(1, new.brightness)) }
+            if old == nil { color = new.color.swiftUIColor }
         }
         .alert("Save favorite", isPresented: $namingFavorite) {
             TextField("Name", text: $favoriteName)
@@ -113,7 +129,7 @@ struct LocalControlView: View {
             .accessibilityHidden(true)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.state?.color)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.state?.isOn)
-            Text(model.state.map { $0.isOn ? "On · \($0.brightness)%" : "Off" } ?? (model.selected == nil ? "Ready to connect" : "Awaiting live status"))
+            Text(model.state.map { "\($0.isOn ? "On" : "Off") · Brightness \($0.brightness)%" } ?? (model.selected == nil ? "Ready to connect" : "Awaiting live status"))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(accent)
         }
@@ -131,7 +147,7 @@ struct LocalControlView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!editable)
+                .disabled(!editable || model.busy)
                 Button {
                     Task { await model.refresh() }
                 } label: {
@@ -143,13 +159,35 @@ struct LocalControlView: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
+                Text("Quick colors").font(.subheadline)
+                HStack(spacing: 8) {
+                    ForEach(Self.swatches) { swatch in
+                        Button {
+                            color = swatch.rgb.swiftUIColor
+                            apply([.color(swatch.rgb)])
+                        } label: {
+                            VStack(spacing: 4) {
+                                Circle()
+                                    .fill(swatch.rgb.swiftUIColor)
+                                    .frame(width: 36, height: 36)
+                                    .overlay(Circle().stroke(model.state?.color == swatch.rgb ? Color.white : Color.white.opacity(0.25), lineWidth: 2))
+                                Text(swatch.name).font(.caption2)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Set lights to \(swatch.name)")
+                    }
+                }
                 LabeledContent("Brightness", value: "\(Int(brightness))%")
-                Slider(value: $brightness, in: 1...100, step: 1)
-                    .accessibilityLabel("Brightness")
-                Button("Apply brightness") { send([.brightness(Int(brightness))]) }
-                ColorPicker("RGB color", selection: $color, supportsOpacity: false)
-                Button("Apply color") {
-                    if let rgb = color.rgb { send([.color(rgb)]) }
+                Slider(value: $brightness, in: 1...100, step: 1, onEditingChanged: { editing in
+                    draggingBrightness = editing
+                    if !editing { apply([.brightness(Int(brightness))]) }
+                })
+                .accessibilityLabel("Brightness")
+                ColorPicker("Custom color", selection: $color, supportsOpacity: false)
+                Button("Apply custom color") {
+                    if let rgb = color.rgb { apply([.color(rgb)]) }
                 }
                 if let status = model.state {
                     Button("Copy live color and brightness") {
@@ -168,7 +206,7 @@ struct LocalControlView: View {
             ForEach(model.favorites) { favorite in
                 HStack {
                     Circle().fill(favorite.color.swiftUIColor).frame(width: 14, height: 14)
-                    Button(favorite.name) { send([.color(favorite.color), .brightness(favorite.brightness)]) }
+                    Button(favorite.name) { apply([.color(favorite.color), .brightness(favorite.brightness)]) }
                         .disabled(!editable)
                     Spacer()
                     Text("\(favorite.brightness)%").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
@@ -223,7 +261,7 @@ struct LocalControlView: View {
                 Button("Connect to H7025 · \(device.ip)") { connect(device) }
                     .disabled(!ownerApproved || model.busy)
             }
-            TextField("Device IPv4 address", text: $address)
+            TextField("Light IP address, e.g. 192.168.1.50", text: $address)
                 .textContentType(.none)
                 .keyboardType(.numbersAndPunctuation)
                 .autocorrectionDisabled()
@@ -252,6 +290,11 @@ struct LocalControlView: View {
 
     private func send(_ commands: [LANCommand]) {
         Task { await model.send(commands) }
+    }
+
+    /// Color and brightness changes switch the string on first, so picking a color on an off light is visible.
+    private func apply(_ commands: [LANCommand]) {
+        send(model.state?.isOn == false ? [.power(true)] + commands : commands)
     }
 
     private func connect(_ device: LANDevice) {
@@ -286,6 +329,12 @@ struct LocalControlView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
     }
+}
+
+private struct Swatch: Identifiable {
+    let name: String
+    let rgb: RGB
+    var id: String { name }
 }
 
 private extension RGB {

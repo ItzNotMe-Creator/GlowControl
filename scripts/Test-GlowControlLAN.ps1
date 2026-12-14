@@ -77,6 +77,10 @@ try {
     $status = Read-Reply -Command devStatus -Fields @{} -Target $DeviceIP -Port 4003
     if (-not $status) { throw 'No status response. Verify LAN Control, IP address, UDP 4002, and Wi-Fi isolation.' }
     $status | ConvertTo-Json -Depth 6
+    $live = $status.Reply
+    Write-Host ''
+    Write-Host "Use this address for Connect by IP: $DeviceIP"
+    Write-Host ("Power: {0} - Brightness: {1}% - Color: {2},{3},{4}" -f $(if ($live.onOff -eq 1) { 'On' } else { 'Off' }), $live.brightness, $live.color.r, $live.color.g, $live.color.b)
 } finally {
     $udp.Dispose()
 }
