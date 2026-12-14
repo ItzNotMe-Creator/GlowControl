@@ -4,8 +4,7 @@ import SwiftUI
 struct GlowControlApp: App {
     var body: some Scene {
         WindowGroup {
-            LocalControlView()
-                .preferredColorScheme(.dark)
+            HomeView()
         }
     }
 }

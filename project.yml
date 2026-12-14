@@ -16,7 +16,7 @@ targets:
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Glow Control sends commands to your authorized outdoor lights over local Wi-Fi.
         INFOPLIST_KEY_NSHomeKitUsageDescription: Glow Control opens Apple Home setup when you pair the light with Matter.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: '1.3'
-        CURRENT_PROJECT_VERSION: '4'
+        MARKETING_VERSION: '2.0'
+        CURRENT_PROJECT_VERSION: '5'
         SWIFT_VERSION: '5.0'
         TARGETED_DEVICE_FAMILY: '1'

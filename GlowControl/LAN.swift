@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-struct RGB: Codable, Equatable {
+struct RGB: Codable, Hashable {
     let r: UInt8
     let g: UInt8
     let b: UInt8
@@ -14,6 +14,8 @@ struct LightStatus: Codable, Equatable {
     let colorTemInKelvin: Int?
 
     var isOn: Bool { onOff == 1 }
+    /// True when the light runs a white color temperature instead of RGB.
+    var isWhite: Bool { (colorTemInKelvin ?? 0) > 0 }
 }
 
 struct LANDevice: Codable, Identifiable {
@@ -23,7 +25,7 @@ struct LANDevice: Codable, Identifiable {
 }
 
 enum LANCommand {
-    case scan, status, power(Bool), brightness(Int), color(RGB)
+    case scan, status, power(Bool), brightness(Int), color(RGB), white(Int)
 
     func encode() throws -> Data {
         let name: String
@@ -44,8 +46,18 @@ enum LANCommand {
         case .color(let rgb):
             name = "colorwc"
             fields = ["color": ["r": rgb.r, "g": rgb.g, "b": rgb.b], "colorTemInKelvin": 0]
+        case .white(let kelvin):
+            // A non-zero colorTemInKelvin switches the H7025 to white; verified at 2700 K and 6500 K.
+            name = "colorwc"
+            fields = ["color": ["r": 0, "g": 0, "b": 0], "colorTemInKelvin": LANCommand.clampKelvin(kelvin)]
         }
         return try JSONSerialization.data(withJSONObject: ["msg": ["cmd": name, "data": fields]])
+    }
+
+    static let kelvinRange = 2200...6500
+
+    static func clampKelvin(_ kelvin: Int) -> Int {
+        min(kelvinRange.upperBound, max(kelvinRange.lowerBound, kelvin))
     }
 }
 

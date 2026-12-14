@@ -9,6 +9,15 @@ final class ControlModel: ObservableObject {
         let name: String
         let color: RGB
         let brightness: Int
+        /// Set when the favorite is a white color temperature instead of an RGB color.
+        let kelvin: Int?
+
+        var commands: [LANCommand] {
+            if let kelvin { return [.white(kelvin), .brightness(brightness)] }
+            return [.color(color), .brightness(brightness)]
+        }
+
+        var previewColor: RGB { kelvin.map(RGB.kelvin) ?? color }
     }
 
     @Published private(set) var devices: [LANDevice] = []
@@ -19,13 +28,21 @@ final class ControlModel: ObservableObject {
     @Published private(set) var message = "Enable LAN Control in Govee Home, then connect to your light."
     @Published private(set) var favorites: [Favorite] = []
     @Published private(set) var timer: Date?
-    @Published private(set) var ambient = false
+    /// The animated scene that is running while the app is open, if any.
+    @Published private(set) var runningScene: String?
+    @Published private(set) var lastUpdate: Date?
+    @Published var deviceName = "Outdoor lights" {
+        didSet { defaults.set(deviceName, forKey: nameKey) }
+    }
+
+    private var effectPalette: [RGB] = []
     private var effectStep = 0
 
     private let defaults = UserDefaults.standard
     private let deviceKey = "glow.lan.devices"
     private let selectionKey = "glow.lan.selection"
     private let favoriteKey = "glow.favorites"
+    private let nameKey = "glow.device.name"
 
     init() {
         if let data = defaults.data(forKey: deviceKey),
@@ -37,6 +54,21 @@ final class ControlModel: ObservableObject {
            let saved = try? JSONDecoder().decode([Favorite].self, from: data) {
             favorites = saved
         }
+        if let name = defaults.string(forKey: nameKey), !name.isEmpty {
+            deviceName = name
+        }
+    }
+
+    var statusSummary: String {
+        guard let state else {
+            if selected == nil { return "Not connected" }
+            return busy ? "Connecting…" : "Offline"
+        }
+        guard state.isOn else { return "Off · Brightness \(state.brightness)%" }
+        if let kelvin = state.colorTemInKelvin, state.isWhite {
+            return "On · \(kelvin)K white · \(state.brightness)%"
+        }
+        return "On · Brightness \(state.brightness)%"
     }
 
     func discover() async {
@@ -64,9 +96,9 @@ final class ControlModel: ObservableObject {
             do {
                 let response = try await LAN.exchange(ip: device.ip)
                 timer = nil
-                ambient = false
+                runningScene = nil
                 remember(device)
-                state = response
+                update(response)
                 message = "Connected. Live status received over Wi-Fi."
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 return
@@ -90,7 +122,7 @@ final class ControlModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            state = try await LAN.exchange(ip: device.ip)
+            update(try await LAN.exchange(ip: device.ip))
             if message.hasPrefix("No status") || message == "Reconnecting…" || message.hasPrefix("Wi-Fi unavailable") {
                 message = "Connection restored."
             }
@@ -104,14 +136,44 @@ final class ControlModel: ObservableObject {
                 return
             }
             remember(updated)
-            state = status
+            update(status)
             message = "Reconnected at \(updated.ip)."
         }
     }
 
-    func send(_ commands: [LANCommand], feedback: Bool = true) async {
+    /// Sends commands; color, white and brightness changes switch the string on first so they are visible.
+    func apply(_ commands: [LANCommand]) async {
+        await send(state?.isOn == false ? [.power(true)] + commands : commands)
+    }
+
+    func setPower(_ on: Bool) async {
+        await send([.power(on)])
+    }
+
+    func play(_ scene: LightScene) async {
+        switch scene.kind {
+        case .color(let rgb, let level):
+            await apply([.color(rgb), .brightness(level)])
+        case .white(let kelvin, let level):
+            await apply([.white(kelvin), .brightness(level)])
+        case .effect(let palette):
+            if runningScene == scene.id {
+                runningScene = nil
+                message = "\(scene.name) stopped."
+                return
+            }
+            if state?.isOn == false { await send([.power(true)]) }
+            effectPalette = palette
+            effectStep = 0
+            runningScene = scene.id
+            message = "\(scene.name) runs while Glow Control is open."
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+
+    func send(_ commands: [LANCommand], feedback: Bool = true, verify: Bool = true) async {
         guard selected != nil else { return }
-        if feedback { ambient = false }
+        if feedback { runningScene = nil }
         guard await acquire() else { return }
         defer { busy = false }
         guard let selected else { return }
@@ -119,12 +181,13 @@ final class ControlModel: ObservableObject {
             var response = try await LAN.exchange(ip: selected.ip, commands: commands)
             // The H7025 status can lag a command by about half a second, so check again before reporting a mismatch.
             var checks = 0
-            while !matches(response, commands: commands), checks < 4 {
+            while verify, !matches(response, commands: commands), checks < 4 {
                 checks += 1
                 try await Task.sleep(for: .milliseconds(400))
                 response = try await LAN.exchange(ip: selected.ip)
             }
-            state = response
+            update(response)
+            guard verify else { return }
             if matches(response, commands: commands) {
                 message = "Light reported the requested setting."
                 if feedback { UISelectionFeedbackGenerator().selectionChanged() }
@@ -134,7 +197,7 @@ final class ControlModel: ObservableObject {
         } catch is CancellationError {
         } catch {
             state = nil
-            ambient = false
+            runningScene = nil
             message = error.localizedDescription
         }
     }
@@ -151,15 +214,12 @@ final class ControlModel: ObservableObject {
             guard selected != nil, !busy else { continue }
             if let timer, timer <= .now {
                 self.timer = nil
-                ambient = false
+                runningScene = nil
                 await send([.power(false)], feedback: false)
-            } else if ambient, state?.isOn == true {
-                let palette = [
-                    RGB(r: 47, g: 194, b: 255), RGB(r: 109, g: 89, b: 255),
-                    RGB(r: 224, g: 88, b: 202), RGB(r: 33, g: 229, b: 197)
-                ]
-                await send([.color(palette[effectStep])], feedback: false)
-                effectStep = (effectStep + 1) % palette.count
+            } else if runningScene != nil, !effectPalette.isEmpty, state?.isOn == true {
+                let next = effectPalette[effectStep % effectPalette.count]
+                effectStep += 1
+                await send([.color(next)], feedback: false, verify: false)
             } else if elapsed >= 6 {
                 await refresh()
                 elapsed = 0
@@ -169,12 +229,7 @@ final class ControlModel: ObservableObject {
 
     func pause() {
         timer = nil
-        ambient = false
-    }
-
-    func toggleAmbient() {
-        ambient.toggle()
-        UISelectionFeedbackGenerator().selectionChanged()
+        runningScene = nil
     }
 
     func setTimer(minutes: Int) {
@@ -183,10 +238,12 @@ final class ControlModel: ObservableObject {
 
     func cancelTimer() { timer = nil }
 
-    func addFavorite(name: String, color: RGB, brightness: Int) {
+    /// Saves the light's current color (or white temperature) and brightness.
+    func saveFavorite(name: String) {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        favorites.append(Favorite(id: UUID(), name: title, color: color, brightness: brightness))
+        guard !title.isEmpty, let state else { return }
+        let kelvin = state.isWhite ? state.colorTemInKelvin : nil
+        favorites.append(Favorite(id: UUID(), name: title, color: state.color, brightness: max(1, state.brightness), kelvin: kelvin))
         persistFavorites()
     }
 
@@ -218,6 +275,11 @@ final class ControlModel: ObservableObject {
         return true
     }
 
+    private func update(_ status: LightStatus) {
+        state = status
+        lastUpdate = .now
+    }
+
     private func remember(_ device: LANDevice) {
         devices.removeAll { $0.id == device.id || $0.ip == device.ip }
         devices.append(device)
@@ -235,7 +297,8 @@ final class ControlModel: ObservableObject {
             switch command {
             case .power(let on): return state.isOn == on
             case .brightness(let value): return state.brightness == value
-            case .color(let rgb): return state.color == rgb && (state.colorTemInKelvin ?? 0) == 0
+            case .color(let rgb): return state.color == rgb && !state.isWhite
+            case .white(let kelvin): return state.colorTemInKelvin == LANCommand.clampKelvin(kelvin)
             case .scan, .status: return true
             }
         }

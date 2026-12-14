@@ -19,10 +19,22 @@ Connection is saved after a status reply. Glow Control polls while open and retr
 
 The brightness slider applies when you let go and otherwise follows the light's live brightness.
 
+## App layout
+
+- **Home**: a tile for the light with live status and a power button, plus **Add device**.
+- **Device page**: big power button, a live drawing of the string, and four tabs:
+  - **Color**: color wheel, quick colors and a brightness bar.
+  - **White**: warm-to-cool white (2200–6500 K) with presets.
+  - **Scenes**: still scenes (Sunset, Ocean, Reading…) and animated ones (Aurora, Rainbow, Festive, Party, Campfire) that run while the app is open.
+  - **More**: off timer, favorites, device info and rename.
+- **Me**: connection help, Apple Home (Matter) pairing and the app version.
+
+Glow Control is an independent app. It is not made by or affiliated with Govee.
+
 ## Features and limits
 
-- Status, whole-string power, brightness and RGB use the official LAN commands. Command feedback compares a subsequent status reply with the requested setting. UDP itself provides no acknowledgement.
-- Favorites save RGB and brightness on the iPhone. Aurora sends successive whole-string RGB commands. The off timer and Aurora run while Glow Control is open and are cleared when the app goes to the background.
+- Status, whole-string power, brightness, RGB and white color temperature (`colorwc` with `colorTemInKelvin`) use the official LAN commands. Command feedback compares a subsequent status reply with the requested setting. UDP itself provides no acknowledgement.
+- Favorites save RGB and brightness on the iPhone. Animated scenes send successive whole-string RGB commands. The off timer and animated scenes run while Glow Control is open and are cleared when the app goes to the background.
 - Govee documents Bluetooth and Matter support for the H7025. **Pair Matter in Apple Home** opens Apple’s commissioning sheet using the owner’s setup code. Paired accessories can be controlled in Apple Home. Glow Control’s own controls use LAN. Govee does not document a public H7025 Bluetooth control protocol in its LAN guide, so the app does not send proprietary Bluetooth commands.
 - The documented LAN commands cover the whole string. Use Govee Home for per-bulb controls and native scenes.
 - Physical H7025 and iPhone installation testing requires access to the owner’s local network and setup code.
