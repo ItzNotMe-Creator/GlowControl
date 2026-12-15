@@ -61,7 +61,7 @@ struct ClapDetector {
     }
 
     private static func threshold(for sensitivity: Double) -> Float {
-        Float(0.08 * pow(0.004 / 0.08, min(1, max(0, sensitivity))))
+        Float(0.05 * pow(0.002 / 0.05, min(1, max(0, sensitivity))))
     }
 
     mutating func process(_ samples: UnsafeBufferPointer<Float>) -> [Event] {
