@@ -29,20 +29,31 @@ final class ControlModel: ObservableObject {
     @Published private(set) var favorites: [Favorite] = []
     @Published private(set) var timer: Date?
     /// The animated scene that is running while the app is open, if any.
-    @Published private(set) var runningScene: String?
+    @Published private(set) var runningScene: String? {
+        didSet {
+            if runningScene == nil {
+                effectTask?.cancel()
+                effectTask = nil
+                effectColor = nil
+            }
+        }
+    }
+    /// The color an animated scene is showing right now, for the on-screen preview.
+    @Published private(set) var effectColor: RGB?
+    @Published private(set) var customScenes: [CustomScene] = []
     @Published private(set) var lastUpdate: Date?
     @Published var deviceName = "Outdoor lights" {
         didSet { defaults.set(deviceName, forKey: nameKey) }
     }
 
-    private var effectPalette: [RGB] = []
-    private var effectStep = 0
+    private var effectTask: Task<Void, Never>?
 
     private let defaults = UserDefaults.standard
     private let deviceKey = "glow.lan.devices"
     private let selectionKey = "glow.lan.selection"
     private let favoriteKey = "glow.favorites"
     private let nameKey = "glow.device.name"
+    private let customSceneKey = "glow.customScenes"
 
     init() {
         if let data = defaults.data(forKey: deviceKey),
@@ -53,6 +64,10 @@ final class ControlModel: ObservableObject {
         if let data = defaults.data(forKey: favoriteKey),
            let saved = try? JSONDecoder().decode([Favorite].self, from: data) {
             favorites = saved
+        }
+        if let data = defaults.data(forKey: customSceneKey),
+           let saved = try? JSONDecoder().decode([CustomScene].self, from: data) {
+            customScenes = saved
         }
         if let name = defaults.string(forKey: nameKey), !name.isEmpty {
             deviceName = name
@@ -156,19 +171,81 @@ final class ControlModel: ObservableObject {
             await apply([.color(rgb), .brightness(level)])
         case .white(let kelvin, let level):
             await apply([.white(kelvin), .brightness(level)])
-        case .effect(let palette):
+        case .effect(let effect):
             if runningScene == scene.id {
                 runningScene = nil
                 message = "\(scene.name) stopped."
                 return
             }
-            if state?.isOn == false { await send([.power(true)]) }
-            effectPalette = palette
-            effectStep = 0
-            runningScene = scene.id
-            message = "\(scene.name) runs while Glow Control is open."
-            UISelectionFeedbackGenerator().selectionChanged()
+            await startEffect(effect, id: scene.id)
+            if runningScene == scene.id {
+                message = "\(scene.name) runs while Glow Control is open."
+            }
         }
+    }
+
+    /// Runs an animated effect with fire-and-forget writes, about ten frames a second when fading.
+    func startEffect(_ effect: Effect, id: String) async {
+        guard let device = selected, !effect.colors.isEmpty else { return }
+        runningScene = nil
+        if state?.isOn == false { await send([.power(true)], feedback: false) }
+        let sender: LAN.Sender
+        do {
+            sender = try LAN.Sender(ip: device.ip)
+        } catch {
+            message = error.localizedDescription
+            return
+        }
+        runningScene = id
+        UISelectionFeedbackGenerator().selectionChanged()
+        let colors = effect.colors
+        let seconds = max(0.15, effect.seconds)
+        let frame = 0.1
+        effectTask = Task { [weak self] in
+            var index = 0
+            var from = colors[0]
+            var last: RGB?
+            func nextIndex() -> Int {
+                guard colors.count > 1 else { return 0 }
+                if effect.shuffle {
+                    var pick = Int.random(in: 0..<colors.count)
+                    while pick == index { pick = Int.random(in: 0..<colors.count) }
+                    return pick
+                }
+                return (index + 1) % colors.count
+            }
+            while !Task.isCancelled {
+                index = nextIndex()
+                let to = colors[index]
+                let steps = effect.fade ? max(1, Int((seconds / frame).rounded())) : 1
+                for step in 1...steps {
+                    guard !Task.isCancelled else { return }
+                    let color = effect.fade ? from.mixed(with: to, amount: Double(step) / Double(steps)) : to
+                    if last.map({ $0.difference(from: color) >= 6 }) ?? true {
+                        try? sender.send(.color(color))
+                        last = color
+                        self?.effectColor = color
+                    }
+                    try? await Task.sleep(for: .seconds(effect.fade ? frame : seconds))
+                }
+                from = to
+            }
+        }
+    }
+
+    func saveCustomScene(_ scene: CustomScene) {
+        if let index = customScenes.firstIndex(where: { $0.id == scene.id }) {
+            customScenes[index] = scene
+        } else {
+            customScenes.append(scene)
+        }
+        defaults.set(try? JSONEncoder().encode(customScenes), forKey: customSceneKey)
+    }
+
+    func deleteCustomScene(_ scene: CustomScene) {
+        if runningScene == scene.scene.id { runningScene = nil }
+        customScenes.removeAll { $0.id == scene.id }
+        defaults.set(try? JSONEncoder().encode(customScenes), forKey: customSceneKey)
     }
 
     func send(_ commands: [LANCommand], feedback: Bool = true, verify: Bool = true) async {
@@ -216,10 +293,6 @@ final class ControlModel: ObservableObject {
                 self.timer = nil
                 runningScene = nil
                 await send([.power(false)], feedback: false)
-            } else if runningScene != nil, !effectPalette.isEmpty, state?.isOn == true {
-                let next = effectPalette[effectStep % effectPalette.count]
-                effectStep += 1
-                await send([.color(next)], feedback: false, verify: false)
             } else if elapsed >= 6 {
                 await refresh()
                 elapsed = 0
@@ -307,5 +380,17 @@ final class ControlModel: ObservableObject {
             case .scan, .status: return true
             }
         }
+    }
+}
+
+extension RGB {
+    func mixed(with other: RGB, amount: Double) -> RGB {
+        let t = min(1, max(0, amount))
+        func blend(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Double(a) + (Double(b) - Double(a)) * t).rounded()) }
+        return RGB(r: blend(r, other.r), g: blend(g, other.g), b: blend(b, other.b))
+    }
+
+    func difference(from other: RGB) -> Int {
+        abs(Int(r) - Int(other.r)) + abs(Int(g) - Int(other.g)) + abs(Int(b) - Int(other.b))
     }
 }

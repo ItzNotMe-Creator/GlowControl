@@ -2,8 +2,24 @@ import SwiftUI
 
 struct DeviceView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case color = "Color", white = "White", scenes = "Scenes", wand = "Wand", more = "More"
+        case color = "Color", white = "White", scenes = "Scenes", music = "Music", wand = "Wand", more = "More"
         var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .color: "paintpalette.fill"
+            case .white: "sun.max.fill"
+            case .scenes: "sparkles"
+            case .music: "music.note"
+            case .wand: "wand.and.stars"
+            case .more: "ellipsis.circle.fill"
+            }
+        }
+    }
+
+    struct SceneSheet: Identifiable {
+        let id = UUID()
+        let scene: CustomScene?
     }
 
     @ObservedObject var model: ControlModel
@@ -20,9 +36,13 @@ struct DeviceView: View {
     @State private var newName = ""
     @State private var savingFavorite = false
     @State private var favoriteName = ""
+    @State private var sceneSheet: SceneSheet?
 
     private var connected: Bool { model.state != nil }
-    private var liveTint: Color { model.state.map { $0.displayColor.swiftUIColor } ?? Theme.accent }
+    private var liveTint: Color {
+        if let effect = model.effectColor { return effect.swiftUIColor }
+        return model.state.map { $0.displayColor.swiftUIColor } ?? Theme.accent
+    }
 
     var body: some View {
         ScrollView {
@@ -33,6 +53,10 @@ struct DeviceView: View {
                 case .color: colorTab
                 case .white: whiteTab
                 case .scenes: scenesTab
+                case .music:
+                    MusicTab(model: model)
+                        .disabled(!connected)
+                        .opacity(connected ? 1 : 0.5)
                 case .wand:
                     WandTab(model: model)
                         .disabled(!connected)
@@ -62,6 +86,9 @@ struct DeviceView: View {
         }
         .onAppear { sync(initial: true) }
         .onChange(of: model.state) { _, _ in sync(initial: false) }
+        .sheet(item: $sceneSheet) { sheet in
+            SceneMaker(model: model, editing: sheet.scene)
+        }
         .alert("Rename light", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -105,8 +132,9 @@ struct DeviceView: View {
             StringLightsPreview(color: liveTint, isOn: isOn, bulbs: 11)
                 .frame(height: 86)
                 .animation(.easeInOut(duration: 0.35), value: status?.displayColor)
+                .animation(.linear(duration: 0.1), value: model.effectColor)
                 .animation(.easeInOut(duration: 0.35), value: isOn)
-            Text(model.statusSummary)
+            Text(runningName.map { "\($0) · playing" } ?? model.statusSummary)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isOn ? liveTint : Theme.secondaryText)
         }
@@ -119,24 +147,44 @@ struct DeviceView: View {
     }
 
     private var tabPicker: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(Tab.allCases) { item in
+                let selected = tab == item
                 Button {
                     withAnimation(.snappy) { tab = item }
                 } label: {
-                    Text(item.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(tab == item ? Theme.cardRaised : Color.clear, in: Capsule())
-                        .foregroundStyle(tab == item ? Color.white : Theme.secondaryText)
+                    VStack(spacing: 4) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 17, weight: .semibold))
+                            .symbolEffect(.bounce, value: selected)
+                        Text(item.rawValue)
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(liveTint.opacity(0.22))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(liveTint.opacity(0.6), lineWidth: 1))
+                        }
+                    }
+                    .foregroundStyle(selected ? Color.white : Theme.secondaryText)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(Theme.card, in: Capsule())
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var runningName: String? {
+        guard let id = model.runningScene else { return nil }
+        if id.hasPrefix("preview-") { return "Preview" }
+        return (LightScene.all + model.customScenes.map(\.scene)).first { $0.id == id }?.name
     }
 
     // MARK: Tabs
@@ -224,8 +272,50 @@ struct DeviceView: View {
     }
 
     private var scenesTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("My scenes").font(.headline)
+                Spacer()
+                Button {
+                    sceneSheet = SceneSheet(scene: nil)
+                } label: {
+                    Label("Create", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(model.customScenes) { custom in
+                    let scene = custom.scene
+                    Button {
+                        Task { await model.play(scene) }
+                    } label: {
+                        SceneTile(scene: scene, active: scene.isShowing(on: model.state, running: model.runningScene))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Edit", systemImage: "slider.horizontal.3") { sceneSheet = SceneSheet(scene: custom) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { model.deleteCustomScene(custom) }
+                    }
+                }
+                Button {
+                    sceneSheet = SceneSheet(scene: nil)
+                } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: "paintbrush.pointed.fill").font(.title2)
+                        Text("Make your own").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 108)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(Theme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Featured").font(.headline).padding(.top, 6)
+            LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(LightScene.all) { scene in
                     Button {
                         Task { await model.play(scene) }
@@ -235,7 +325,7 @@ struct DeviceView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Text("Animated scenes change the whole string every two seconds and run while Glow Control is open. Tap again to stop.")
+            Text("Animated scenes run while Glow Control is open. Tap a running scene to stop it; touch and hold your own scenes to edit them.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }

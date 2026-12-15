@@ -28,6 +28,13 @@ struct StringLightsPreview: View {
     var bulbs = 9
 
     var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !isOn)) { timeline in
+            lights(time: timeline.date.timeIntervalSinceReferenceDate)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func lights(time: Double) -> some View {
         Canvas { context, size in
             let top: CGFloat = 6
             let sag = size.height * 0.9
@@ -42,16 +49,17 @@ struct StringLightsPreview: View {
                 let y = top + 2 * t * (1 - t) * (sag - top)
                 let bulb = CGRect(x: x - bulbWidth / 2, y: y + 2, width: bulbWidth, height: bulbWidth * 1.6)
                 if isOn {
+                    // Each bulb breathes on its own rhythm so the string twinkles gently.
+                    let twinkle = 0.5 + 0.25 * sin(time * 2.1 + Double(index) * 1.7) + 0.1 * sin(time * 5.3 + Double(index))
                     let halo = bulb.insetBy(dx: -bulbWidth * 1.3, dy: -bulbWidth)
                     context.fill(Path(ellipseIn: halo), with: .radialGradient(
-                        Gradient(colors: [color.opacity(0.65), color.opacity(0)]),
+                        Gradient(colors: [color.opacity(twinkle), color.opacity(0)]),
                         center: CGPoint(x: bulb.midX, y: bulb.midY), startRadius: 1, endRadius: bulbWidth * 1.8
                     ))
                 }
                 context.fill(Path(roundedRect: bulb, cornerRadius: bulbWidth / 2), with: .color(isOn ? color : .gray.opacity(0.5)))
             }
         }
-        .accessibilityHidden(true)
     }
 }
 

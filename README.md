@@ -27,6 +27,9 @@ The brightness slider applies when you let go and otherwise follows the light's 
   - **White**: warm-to-cool white (2200–6500 K) with presets.
   - **Scenes**: still scenes (Sunset, Ocean, Reading…) and animated ones (Aurora, Rainbow, Festive, Party, Campfire) that run while the app is open.
   - **More**: off timer, favorites, device info and rename.
+- **Scenes** (device page tab): featured scenes with smooth fades, plus **Make your own**: pick up to eight colors, fade or jump, speed and random order, try it live and save it.
+- **Music** (device page tab): the lights react to sound from the iPhone microphone in Pulse, Beat, Spectrum or Party mode. Sound is analysed on the phone only.
+- **Home**: quick scene shortcuts and a glow in the light's current color.
 - **Wand** (device page tab): hold the circle and tilt the iPhone to paint colors and brightness live; shake for a random color or a flash burst.
 - **Me**: connection help and the app version.
 

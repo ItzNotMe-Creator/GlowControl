@@ -19,6 +19,9 @@ struct HomeView: View {
                             if model.selected != nil { deviceTile }
                             addTile
                         }
+                        if model.selected != nil, model.state != nil {
+                            quickScenes
+                        }
                         if model.selected == nil {
                             Text("Tap Add device to connect your H7025 over Wi-Fi. No Govee account needed.")
                                 .font(.footnote)
@@ -28,7 +31,16 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
                 }
-                .background(Theme.background.ignoresSafeArea())
+                .background(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        Theme.background
+                        RadialGradient(colors: [homeTint.opacity(model.state?.isOn == true ? 0.35 : 0.08), .clear],
+                                       center: .top, startRadius: 0, endRadius: 420)
+                            .frame(height: 520)
+                            .animation(.easeInOut(duration: 0.4), value: model.state?.displayColor)
+                    }
+                    .ignoresSafeArea()
+                }
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { _ in
                     DeviceView(model: model)
@@ -89,7 +101,7 @@ struct HomeView: View {
         return ZStack(alignment: .topTrailing) {
             Button { path = ["device"] } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    StringLightsPreview(color: tint, isOn: isOn, bulbs: 4)
+                    StringLightsPreview(color: model.effectColor?.swiftUIColor ?? tint, isOn: isOn, bulbs: 4)
                         .frame(width: 70, height: 40)
                         .padding(.top, 8)
                     Spacer(minLength: 0)
@@ -128,6 +140,48 @@ struct HomeView: View {
             .disabled(status == nil)
             .opacity(status == nil ? 0.4 : 1)
             .padding(12)
+        }
+    }
+
+    private var homeTint: Color {
+        if let effect = model.effectColor { return effect.swiftUIColor }
+        return model.state.map { $0.displayColor.swiftUIColor } ?? Theme.accent
+    }
+
+    private var quickScenes: some View {
+        let scenes = model.customScenes.map(\.scene) + LightScene.all.filter {
+            ["sunset", "cozy", "aurora", "rainbow", "party", "fire", "night", "candy"].contains($0.id)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Quick scenes")
+                .font(.headline)
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.top, 6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(scenes) { scene in
+                        let active = scene.isShowing(on: model.state, running: model.runningScene)
+                        Button {
+                            Task { await model.play(scene) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(LinearGradient(colors: scene.tileColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 28, height: 28)
+                                    .overlay(Image(systemName: scene.symbol).font(.caption.weight(.bold)).foregroundStyle(.white))
+                                Text(scene.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            }
+                            .padding(.leading, 6)
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 6)
+                            .background(Theme.card, in: Capsule())
+                            .overlay(Capsule().stroke(active ? Theme.accent : .clear, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+            }
         }
     }
 

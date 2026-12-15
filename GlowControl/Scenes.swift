@@ -31,11 +31,35 @@ struct WhitePreset: Identifiable {
     ]
 }
 
+/// An animated scene: the whole string moves through `colors`, fading or cutting between them.
+struct Effect: Codable, Hashable {
+    var colors: [RGB]
+    /// Seconds spent on each color.
+    var seconds: Double
+    var fade: Bool
+    var shuffle = false
+}
+
+/// A scene the user made in the scene maker.
+struct CustomScene: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var effect: Effect
+
+    var scene: LightScene {
+        let sceneID = "custom-\(id.uuidString)"
+        if effect.colors.count == 1 {
+            return LightScene(id: sceneID, name: name, symbol: "paintbrush.pointed.fill", kind: .color(effect.colors[0], 100))
+        }
+        return LightScene(id: sceneID, name: name, symbol: "paintbrush.pointed.fill", kind: .effect(effect))
+    }
+}
+
 struct LightScene: Identifiable {
     enum Kind {
         case color(RGB, Int)
         case white(Int, Int)
-        case effect([RGB])
+        case effect(Effect)
     }
 
     let id: String
@@ -55,8 +79,8 @@ struct LightScene: Identifiable {
         case .white(let kelvin, _):
             let tint = RGB.kelvin(kelvin).swiftUIColor
             return [tint, tint.opacity(0.45)]
-        case .effect(let palette):
-            return palette.map(\.swiftUIColor)
+        case .effect(let effect):
+            return effect.colors.map(\.swiftUIColor)
         }
     }
 
@@ -85,22 +109,31 @@ struct LightScene: Identifiable {
         LightScene(id: "romance", name: "Romance", symbol: "heart.fill", kind: .color(RGB(r: 255, g: 30, b: 90), 50)),
         LightScene(id: "movie", name: "Movie", symbol: "film.fill", kind: .color(RGB(r: 40, g: 40, b: 200), 20)),
         LightScene(id: "night", name: "Night light", symbol: "moon.stars.fill", kind: .color(RGB(r: 255, g: 120, b: 30), 5)),
-        LightScene(id: "aurora", name: "Aurora", symbol: "sparkles", kind: .effect([
+        LightScene(id: "aurora", name: "Aurora", symbol: "sparkles", kind: .effect(Effect(colors: [
             RGB(r: 47, g: 194, b: 255), RGB(r: 109, g: 89, b: 255),
             RGB(r: 224, g: 88, b: 202), RGB(r: 33, g: 229, b: 197)
-        ])),
-        LightScene(id: "rainbow", name: "Rainbow", symbol: "rainbow", kind: .effect([
+        ], seconds: 3, fade: true))),
+        LightScene(id: "rainbow", name: "Rainbow", symbol: "rainbow", kind: .effect(Effect(colors: [
             RGB(r: 255, g: 0, b: 0), RGB(r: 255, g: 120, b: 0), RGB(r: 255, g: 220, b: 0),
             RGB(r: 0, g: 220, b: 0), RGB(r: 0, g: 90, b: 255), RGB(r: 150, g: 0, b: 255)
-        ])),
-        LightScene(id: "festive", name: "Festive", symbol: "gift.fill", kind: .effect([
+        ], seconds: 2, fade: true))),
+        LightScene(id: "festive", name: "Festive", symbol: "gift.fill", kind: .effect(Effect(colors: [
             RGB(r: 255, g: 0, b: 0), RGB(r: 0, g: 200, b: 40), RGB(r: 255, g: 170, b: 60)
-        ])),
-        LightScene(id: "party", name: "Party", symbol: "party.popper.fill", kind: .effect([
+        ], seconds: 1.5, fade: false))),
+        LightScene(id: "party", name: "Party", symbol: "party.popper.fill", kind: .effect(Effect(colors: [
             RGB(r: 255, g: 0, b: 140), RGB(r: 0, g: 220, b: 255), RGB(r: 255, g: 230, b: 0), RGB(r: 120, g: 0, b: 255)
-        ])),
-        LightScene(id: "fire", name: "Campfire", symbol: "fireplace.fill", kind: .effect([
+        ], seconds: 0.5, fade: false, shuffle: true))),
+        LightScene(id: "fire", name: "Campfire", symbol: "fireplace.fill", kind: .effect(Effect(colors: [
             RGB(r: 255, g: 60, b: 0), RGB(r: 255, g: 110, b: 10), RGB(r: 255, g: 40, b: 0), RGB(r: 255, g: 150, b: 30)
-        ]))
+        ], seconds: 0.4, fade: true, shuffle: true))),
+        LightScene(id: "breeze", name: "Ocean breeze", symbol: "wind", kind: .effect(Effect(colors: [
+            RGB(r: 0, g: 60, b: 255), RGB(r: 0, g: 200, b: 255), RGB(r: 0, g: 255, b: 170)
+        ], seconds: 4, fade: true))),
+        LightScene(id: "strobe", name: "Strobe", symbol: "light.beacon.max.fill", kind: .effect(Effect(colors: [
+            RGB(r: 255, g: 0, b: 0), RGB(r: 0, g: 40, b: 255)
+        ], seconds: 0.3, fade: false))),
+        LightScene(id: "candy", name: "Candy", symbol: "birthday.cake.fill", kind: .effect(Effect(colors: [
+            RGB(r: 255, g: 80, b: 180), RGB(r: 140, g: 90, b: 255), RGB(r: 80, g: 220, b: 255), RGB(r: 255, g: 200, b: 80)
+        ], seconds: 2.5, fade: true)))
     ]
 }
