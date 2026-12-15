@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HomeView: View {
     @StateObject private var model = ControlModel()
+    @StateObject private var claps = ClapController()
+    @EnvironmentObject private var lock: AppLock
     @Environment(\.scenePhase) private var phase
     @State private var showAdd = false
     @State private var path: [String] = []
@@ -22,6 +24,10 @@ struct HomeView: View {
                         if model.selected != nil, model.state != nil {
                             quickScenes
                         }
+                        if model.selected != nil {
+                            NavigationLink(value: "claps") { ClapCard(claps: claps) }
+                                .buttonStyle(.plain)
+                        }
                         if model.selected == nil {
                             Text("Tap Add device to connect your H7025 over Wi-Fi. No Govee account needed.")
                                 .font(.footnote)
@@ -33,8 +39,12 @@ struct HomeView: View {
                 }
                 .background(LiveBackground(tint: model.liveColor))
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: String.self) { _ in
-                    DeviceView(model: model)
+                .navigationDestination(for: String.self) { page in
+                    if page == "claps" {
+                        ClapView(model: model, claps: claps)
+                    } else {
+                        DeviceView(model: model, claps: claps)
+                    }
                 }
             }
             .tabItem { Label("Home", systemImage: "house.fill") }
@@ -50,7 +60,15 @@ struct HomeView: View {
             if phase == .active { await model.run() }
             if phase == .background { model.pause() }
         }
-        .onAppear { GlowShortcuts.updateAppShortcutParameters() }
+        .onAppear {
+            GlowShortcuts.updateAppShortcutParameters()
+            claps.onGroup = { [weak model] count in
+                Task { await model?.clapped(count) }
+            }
+        }
+        .onChange(of: phase == .active && lock.stage == .unlocked, initial: true) { _, ready in
+            claps.appReady = ready
+        }
         .onReceive(NotificationCenter.default.publisher(for: .siriWillControlLights)) { _ in
             model.stopScene()
         }

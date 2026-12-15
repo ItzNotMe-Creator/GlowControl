@@ -57,6 +57,7 @@ final class ControlModel: ObservableObject {
     }
 
     private var effectTask: Task<Void, Never>?
+    private var handlingClaps = false
 
     private let defaults = UserDefaults.standard
     private let deviceKey = SavedLights.deviceKey
@@ -164,6 +165,24 @@ final class ControlModel: ObservableObject {
 
     func setPower(_ on: Bool) async {
         await send([.power(on)])
+    }
+
+    /// Two claps switch the lights, three pick a clearly different random color.
+    func clapped(_ count: Int) async {
+        // Skip claps while the wand is painting or an earlier clap is still being handled.
+        guard selected != nil, liveOverride == nil, !handlingClaps else { return }
+        handlingClaps = true
+        defer { handlingClaps = false }
+        guard let state else {
+            message = "Heard your claps, but the lights are offline."
+            return
+        }
+        if count == 2 {
+            await setPower(!state.isOn)
+        } else {
+            let hue = (liveColor ?? state.displayColor).hsv.h + Double.random(in: 0.2...0.8)
+            await apply([.color(RGB.hsv(hue, 1))])
+        }
     }
 
     func play(_ scene: LightScene) async {

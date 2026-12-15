@@ -16,6 +16,9 @@ final class SoundListener {
     /// Called on the audio thread with (loudness RMS, bass RMS).
     var onBuffer: ((Float, Float) -> Void)?
 
+    /// Called on the audio thread with the raw samples and their sample rate.
+    var onSamples: ((UnsafeBufferPointer<Float>, Double) -> Void)?
+
     func start() throws {
         let session = AVAudioSession.sharedInstance()
         // Mix with others so Spotify or YouTube on this iPhone keeps playing.
@@ -30,6 +33,7 @@ final class SoundListener {
             guard let self, let samples = buffer.floatChannelData?[0] else { return }
             let count = Int(buffer.frameLength)
             guard count > 0 else { return }
+            self.onSamples?(UnsafeBufferPointer(start: samples, count: count), format.sampleRate)
             var total: Float = 0
             var bass: Float = 0
             var low = self.low
@@ -202,6 +206,8 @@ final class MusicController: ObservableObject {
 
 struct MusicTab: View {
     @ObservedObject var model: ControlModel
+    /// Shares the microphone: clap control pauses while Music mode runs.
+    let claps: ClapController
     @StateObject private var music = MusicController()
     @Environment(\.scenePhase) private var phase
 
@@ -277,6 +283,7 @@ struct MusicTab: View {
         }
         .onChange(of: music.listening) { _, listening in
             model.liveOverride = listening ? music.color : nil
+            if !listening { claps.musicOn = false }
         }
         .onDisappear {
             model.liveOverride = nil
@@ -284,6 +291,7 @@ struct MusicTab: View {
                 music.stop()
                 Task { await model.refresh() }
             }
+            claps.musicOn = false
         }
         .onReceive(NotificationCenter.default.publisher(for: .siriWillControlLights)) { _ in
             music.stop()
@@ -327,7 +335,9 @@ struct MusicTab: View {
         model.stopScene()
         Task {
             if model.state?.isOn == false { await model.setPower(true) }
+            claps.musicOn = true
             await music.start(ip: ip)
+            if !music.listening { claps.musicOn = false }
         }
     }
 }

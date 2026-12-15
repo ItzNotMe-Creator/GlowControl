@@ -15,9 +15,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Glow Control
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Glow Control sends commands to your authorized outdoor lights over local Wi-Fi.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Glow Control uses Face ID to unlock the app instead of typing your passcode.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Music mode listens to sound around your iPhone to make the lights move with the beat. Nothing is recorded or sent anywhere.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Music mode and Clap control listen to sound around your iPhone to change your lights. Nothing is recorded or sent anywhere.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: '2.5'
-        CURRENT_PROJECT_VERSION: '12'
+        MARKETING_VERSION: '2.6'
+        CURRENT_PROJECT_VERSION: '13'
         SWIFT_VERSION: '5.0'
         TARGETED_DEVICE_FAMILY: '1'

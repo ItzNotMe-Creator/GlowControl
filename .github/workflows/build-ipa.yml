@@ -8,6 +8,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Test clap detection
+        run: |
+          swiftc -O GlowControl/ClapDetector.swift Tests/main.swift -o "$RUNNER_TEMP/claptest"
+          "$RUNNER_TEMP/claptest"
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Build unsigned application

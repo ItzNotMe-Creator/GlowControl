@@ -23,6 +23,7 @@ struct DeviceView: View {
     }
 
     @ObservedObject var model: ControlModel
+    let claps: ClapController
     @Environment(\.dismiss) private var dismiss
     @State private var tab = Tab.color
     @State private var hue = 0.08
@@ -54,7 +55,7 @@ struct DeviceView: View {
                 case .white: whiteTab
                 case .scenes: scenesTab
                 case .music:
-                    MusicTab(model: model)
+                    MusicTab(model: model, claps: claps)
                         .disabled(!connected)
                         .opacity(connected ? 1 : 0.5)
                 case .wand:

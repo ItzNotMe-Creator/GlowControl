@@ -32,6 +32,7 @@ The brightness slider applies when you let go and otherwise follows the light's 
 - **Home**: quick scene shortcuts and a glow in the light's current color.
 - **Wand** (device page tab): hold the circle and tilt the iPhone to paint colors and brightness live; shake for a random color or a flash burst.
 - **App lock**: on first launch, choose a 4-digit passcode; Face ID then unlocks the app automatically each time it opens. Change it, lock now, or turn it off under **Me → App lock**. The passcode is kept in the iPhone's Keychain, never in the code; deleting and reinstalling the app resets it.
+- **Clap control** (Home): two claps switch the lights, three pick a random color, while the app is open. Practice mode shows what it hears without changing the lights. `Tests/main.swift` checks the detector on generated claps, talking, music and other sounds during each build.
 - **Siri & sunset** (Me tab): voice commands in English and Dutch, and Shortcuts actions for power, scenes, favorites, color and brightness. An automation can use them to turn the lights on at sunset. They run without opening the app, so the app passcode does not apply to them, and only still scenes are available.
 - **Me**: connection help and the app version.
 
