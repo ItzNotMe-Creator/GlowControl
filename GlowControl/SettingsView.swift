@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: ControlModel
+    @EnvironmentObject private var lock: AppLock
+    @State private var passcodePurpose: PasscodeSheet.Purpose?
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -34,6 +36,42 @@ struct SettingsView: View {
             }
 
             Section {
+                if lock.enabled {
+                    if let name = lock.biometryName {
+                        Toggle(isOn: $lock.biometricsEnabled) {
+                            Label("Unlock with \(name)", systemImage: lock.biometrySymbol)
+                        }
+                        .tint(Theme.accent)
+                    }
+                    Button {
+                        passcodePurpose = .change
+                    } label: {
+                        Label("Change passcode", systemImage: "key.fill")
+                    }
+                    Button {
+                        lock.lock()
+                    } label: {
+                        Label("Lock now", systemImage: "lock.fill")
+                    }
+                    Button(role: .destructive) {
+                        passcodePurpose = .turnOff
+                    } label: {
+                        Label("Turn off passcode", systemImage: "lock.open.fill")
+                    }
+                } else {
+                    Button {
+                        lock.turnOn()
+                    } label: {
+                        Label("Turn on passcode", systemImage: "lock.fill")
+                    }
+                }
+            } header: {
+                Text("App lock")
+            } footer: {
+                Text("Glow Control locks when you leave the app. The passcode is stored in this iPhone's Keychain. Forgot it? Delete and reinstall the app to reset it.")
+            }
+
+            Section {
                 Label("Turn on LAN Control for the light in Govee Home.", systemImage: "switch.2")
                 Label("Keep the iPhone on the same Wi-Fi as the light.", systemImage: "wifi")
                 Label("Allow Glow Control under Settings → Privacy & Security → Local Network.", systemImage: "lock.shield")
@@ -52,5 +90,8 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Me")
+        .fullScreenCover(item: $passcodePurpose) { purpose in
+            PasscodeSheet(purpose: purpose, lock: lock)
+        }
     }
 }

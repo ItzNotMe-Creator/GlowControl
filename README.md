@@ -31,6 +31,7 @@ The brightness slider applies when you let go and otherwise follows the light's 
 - **Music** (device page tab): the lights react to sound from the iPhone microphone in Pulse, Beat, Spectrum or Party mode. Sound is analysed on the phone only.
 - **Home**: quick scene shortcuts and a glow in the light's current color.
 - **Wand** (device page tab): hold the circle and tilt the iPhone to paint colors and brightness live; shake for a random color or a flash burst.
+- **App lock**: on first launch, choose a 4-digit passcode; Face ID then unlocks the app automatically each time it opens. Change it, lock now, or turn it off under **Me → App lock**. The passcode is kept in the iPhone's Keychain, never in the code; deleting and reinstalling the app resets it.
 - **Me**: connection help and the app version.
 
 Glow Control is an independent app. It is not made by or affiliated with Govee.
