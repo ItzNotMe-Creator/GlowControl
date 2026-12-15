@@ -26,9 +26,12 @@ jobs:
         run: |
           cd Payload/GlowControl.app
           ls -R Metadata.appintents en.lproj nl.lproj
-          for action in TurnLightsOnIntent TurnLightsOffIntent SetLightSceneIntent SetLightColorIntent SetLightBrightnessIntent GlowShortcuts; do
+          for action in TurnLightsOnIntent TurnLightsOffIntent SetLightSceneIntent SetLightColorIntent SetLightBrightnessIntent; do
             grep -q "$action" Metadata.appintents/extract.actionsdata || { echo "Missing $action"; exit 1; }
           done
+          # Siri's phrases, trained for English and Dutch.
+          test -d en.lproj/nlu.appintents
+          test -d nl.lproj/nlu.appintents
       - uses: actions/upload-artifact@v4
         with:
           name: GlowControl-IPA
