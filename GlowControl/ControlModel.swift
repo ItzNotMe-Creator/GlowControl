@@ -41,6 +41,16 @@ final class ControlModel: ObservableObject {
     /// The color an animated scene is showing right now, for the on-screen preview.
     @Published private(set) var effectColor: RGB?
     @Published private(set) var customScenes: [CustomScene] = []
+    /// Set by live modes (wand, music) that drive the lights directly, so the app can glow along.
+    @Published var liveOverride: RGB?
+
+    /// The color the lights are showing right now, or nil when they are off or unknown.
+    var liveColor: RGB? {
+        if let liveOverride { return liveOverride }
+        if let effectColor { return effectColor }
+        guard let state, state.isOn else { return nil }
+        return state.displayColor
+    }
     @Published private(set) var lastUpdate: Date?
     @Published var deviceName = "Outdoor lights" {
         didSet { defaults.set(deviceName, forKey: nameKey) }

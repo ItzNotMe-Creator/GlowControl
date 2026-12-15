@@ -12,9 +12,18 @@ struct PowerToggle: View {
                 .font(.system(size: size * 0.38, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background(isOn ? tint : Color.white.opacity(0.12), in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(isOn ? 0.35 : 0.1), lineWidth: 1))
-                .shadow(color: isOn ? tint.opacity(0.55) : .clear, radius: 10)
+                .background {
+                    if isOn {
+                        Circle().fill(RadialGradient(colors: [.white.opacity(0.55), tint, tint.opacity(0.85)],
+                                                     center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.7))
+                    } else {
+                        Circle().fill(.ultraThinMaterial)
+                    }
+                }
+                .overlay(Circle().stroke(Color.white.opacity(isOn ? 0.5 : 0.15), lineWidth: 1))
+                .shadow(color: isOn ? tint.opacity(0.8) : .clear, radius: size * 0.3)
+                .shadow(color: isOn ? tint.opacity(0.4) : .clear, radius: size * 0.7)
+                .animation(.easeInOut(duration: 0.3), value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isOn ? "Turn off" : "Turn on")
@@ -76,15 +85,25 @@ struct ColorWheel: View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
             let radius = side / 2
+            let picked = RGB.hsv(hue, saturation).swiftUIColor
             ZStack {
+                Circle()
+                    .fill(AngularGradient(gradient: Gradient(colors: Self.hues), center: .center))
+                    .blur(radius: 28)
+                    .opacity(0.55)
+                    .scaleEffect(1.08)
                 Circle().fill(AngularGradient(gradient: Gradient(colors: Self.hues), center: .center))
                 Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
+                Circle().fill(RadialGradient(colors: [.clear, .clear, .black.opacity(0.18)], center: .center, startRadius: 0, endRadius: radius))
+                Circle().stroke(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
                 Circle()
-                    .fill(RGB.hsv(hue, saturation).swiftUIColor)
-                    .frame(width: 34, height: 34)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 3))
-                    .shadow(color: .black.opacity(0.45), radius: 4)
+                    .fill(picked)
+                    .frame(width: editing ? 46 : 36, height: editing ? 46 : 36)
+                    .overlay(Circle().stroke(Color.white, lineWidth: 3.5))
+                    .shadow(color: picked.opacity(0.9), radius: 12)
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
                     .position(thumb(radius: radius))
+                    .animation(.spring(duration: 0.25), value: editing)
             }
             .frame(width: side, height: side)
             .contentShape(Circle())
@@ -144,10 +163,14 @@ struct BrightnessBar: View {
             let width = max(1, geometry.size.width)
             let fraction = (value - 1) / 99
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
                 Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.45), tint], startPoint: .leading, endPoint: .trailing))
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(Capsule().stroke(Theme.glassStroke, lineWidth: 1))
+                Capsule()
+                    .fill(LinearGradient(colors: [tint.opacity(0.35), tint], startPoint: .leading, endPoint: .trailing))
+                    .overlay(Capsule().fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center)))
                     .frame(width: max(52, width * fraction))
+                    .shadow(color: tint.opacity(0.75), radius: dragging ? 16 : 10)
                 HStack {
                     Image(systemName: "sun.min.fill")
                     Spacer()
@@ -208,11 +231,13 @@ struct TemperatureBar: View {
                     colors: [2200, 3200, 4500, 6500].map { RGB.kelvin($0).swiftUIColor },
                     startPoint: .leading, endPoint: .trailing
                 ))
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: .center))
                 Circle()
                     .fill(RGB.kelvin(Int(kelvin)).swiftUIColor)
                     .frame(width: 40, height: 40)
                     .overlay(Circle().stroke(Color.white, lineWidth: 3))
-                    .shadow(color: .black.opacity(0.4), radius: 3)
+                    .shadow(color: RGB.kelvin(Int(kelvin)).swiftUIColor.opacity(0.9), radius: dragging ? 18 : 12)
+                    .shadow(color: .black.opacity(0.3), radius: 3)
                     .offset(x: 6 + (width - 52) * fraction)
             }
             .contentShape(Capsule())
@@ -253,14 +278,8 @@ struct SceneTile: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ZStack {
-                Circle().fill(LinearGradient(colors: scene.tileColors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: scene.symbol)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.35), radius: 2)
-            }
-            .frame(width: 54, height: 54)
+            ScenePreviewOrb(scene: scene, active: active)
+                .frame(width: 56, height: 56)
             Text(scene.name)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
@@ -271,12 +290,58 @@ struct SceneTile: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(LinearGradient(colors: [(scene.tileColors.first ?? .clear).opacity(active ? 0.35 : 0.12), .clear],
+                                         startPoint: .top, endPoint: .bottom)))
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(active ? Theme.accent : Color.clear, lineWidth: 2)
+                .stroke(active ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.glassStroke), lineWidth: active ? 2 : 1)
         )
+        .shadow(color: active ? (scene.tileColors.first ?? Theme.accent).opacity(0.6) : .clear, radius: 12)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// A small glowing orb that previews a scene: animated scenes swirl through their colors,
+/// still scenes breathe softly.
+struct ScenePreviewOrb: View {
+    let scene: LightScene
+    var active = false
+
+    var body: some View {
+        let colors = scene.tileColors
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !scene.isEffect && !active)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let speed: Double = {
+                if case .effect(let effect) = scene.kind { return 1 / max(0.3, effect.seconds) }
+                return 0.3
+            }()
+            let breathe = 0.5 + 0.5 * sin(time * 1.6)
+            ZStack {
+                Circle()
+                    .fill(AngularGradient(colors: colors + [colors.first ?? .white], center: .center,
+                                          angle: .degrees(scene.isEffect ? time * 40 * speed : 0)))
+                    .blur(radius: 10)
+                    .opacity(0.55 + (active ? 0.3 * breathe : 0))
+                    .scaleEffect(1.15)
+                Circle()
+                    .fill(scene.isEffect
+                          ? AnyShapeStyle(AngularGradient(colors: colors + [colors.first ?? .white], center: .center,
+                                                          angle: .degrees(time * 40 * speed)))
+                          : AnyShapeStyle(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)))
+                Circle().fill(RadialGradient(colors: [.white.opacity(0.45), .clear], center: UnitPoint(x: 0.32, y: 0.28),
+                                             startRadius: 0, endRadius: 30))
+                Image(systemName: scene.symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.4), radius: 2)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

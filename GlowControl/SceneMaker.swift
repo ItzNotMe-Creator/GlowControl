@@ -38,7 +38,7 @@ struct SceneMaker: View {
                 }
                 .padding(16)
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(LiveBackground(tint: draft.effect.colors.first ?? model.liveColor))
             .navigationTitle(isNew ? "New scene" : "Edit scene")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

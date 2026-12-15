@@ -17,7 +17,7 @@ targets:
         INFOPLIST_KEY_NSFaceIDUsageDescription: Glow Control uses Face ID to unlock the app instead of typing your passcode.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Music mode listens to sound around your iPhone to make the lights move with the beat. Nothing is recorded or sent anywhere.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: '2.3'
-        CURRENT_PROJECT_VERSION: '10'
+        MARKETING_VERSION: '2.4'
+        CURRENT_PROJECT_VERSION: '11'
         SWIFT_VERSION: '5.0'
         TARGETED_DEVICE_FAMILY: '1'

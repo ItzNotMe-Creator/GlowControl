@@ -5,11 +5,16 @@ import UIKit
 
 /// Slowly drifting blurred lights in the app's colors.
 struct AuroraBackground: View {
-    private let blobs: [(color: Color, x: Double, y: Double, speed: Double, size: CGFloat)] = [
-        (Color(red: 0.20, green: 0.72, blue: 1.00), 0.20, 0.22, 0.21, 360),
-        (Color(red: 0.55, green: 0.32, blue: 1.00), 0.85, 0.30, 0.17, 380),
-        (Color(red: 1.00, green: 0.30, blue: 0.70), 0.70, 0.85, 0.13, 340),
-        (Color(red: 0.10, green: 0.90, blue: 0.75), 0.15, 0.80, 0.19, 320)
+    static let defaultColors = [
+        Color(red: 0.20, green: 0.72, blue: 1.00), Color(red: 0.55, green: 0.32, blue: 1.00),
+        Color(red: 1.00, green: 0.30, blue: 0.70), Color(red: 0.10, green: 0.90, blue: 0.75)
+    ]
+
+    var colors: [Color] = AuroraBackground.defaultColors
+    var intensity = 0.5
+
+    private let blobs: [(x: Double, y: Double, speed: Double, size: CGFloat)] = [
+        (0.20, 0.22, 0.21, 360), (0.85, 0.30, 0.17, 380), (0.70, 0.85, 0.13, 340), (0.15, 0.80, 0.19, 320)
     ]
 
     var body: some View {
@@ -21,13 +26,13 @@ struct AuroraBackground: View {
                     ForEach(blobs.indices, id: \.self) { index in
                         let blob = blobs[index]
                         Circle()
-                            .fill(blob.color)
+                            .fill(colors[index % max(1, colors.count)])
                             .frame(width: blob.size, height: blob.size)
                             .position(
                                 x: proxy.size.width * (blob.x + 0.14 * sin(time * blob.speed + Double(index))),
                                 y: proxy.size.height * (blob.y + 0.09 * cos(time * blob.speed * 1.3 + Double(index) * 2))
                             )
-                            .opacity(0.5)
+                            .opacity(intensity)
                     }
                 }
                 .blur(radius: 90)

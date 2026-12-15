@@ -253,7 +253,14 @@ struct WandTab: View {
         .onAppear {
             if let ip = model.selected?.ip { wand.start(ip: ip) }
         }
+        .onChange(of: wand.color) { _, color in
+            if wand.painting { model.liveOverride = color }
+        }
+        .onChange(of: wand.painting) { _, painting in
+            model.liveOverride = painting ? wand.color : nil
+        }
         .onDisappear {
+            model.liveOverride = nil
             wand.stop()
             Task { await model.refresh() }
         }

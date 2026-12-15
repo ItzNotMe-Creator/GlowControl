@@ -272,7 +272,14 @@ struct MusicTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .onChange(of: music.color) { _, color in
+            if music.listening { model.liveOverride = color }
+        }
+        .onChange(of: music.listening) { _, listening in
+            model.liveOverride = listening ? music.color : nil
+        }
         .onDisappear {
+            model.liveOverride = nil
             if music.listening {
                 music.stop()
                 Task { await model.refresh() }

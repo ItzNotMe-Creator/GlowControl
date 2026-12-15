@@ -3,8 +3,10 @@ import SwiftUI
 
 enum Theme {
     static let background = Color(red: 0.055, green: 0.063, blue: 0.082)
-    static let card = Color(red: 0.118, green: 0.129, blue: 0.161)
-    static let cardRaised = Color(red: 0.188, green: 0.200, blue: 0.239)
+    /// Glass: translucent so the live background glows through.
+    static let card = Color.white.opacity(0.08)
+    static let cardRaised = Color.white.opacity(0.17)
+    static let glassStroke = LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let accent = Color(red: 0.25, green: 0.78, blue: 0.96)
     static let secondaryText = Color.white.opacity(0.6)
     static let online = Color(red: 0.30, green: 0.85, blue: 0.45)
@@ -17,7 +19,39 @@ private struct CardBackground: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.03)))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.glassStroke, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
+            }
+    }
+}
+
+/// The aurora behind every screen, tinted with the color the lights are showing right now.
+/// When the lights are off it falls back to a calm, dim night palette.
+struct LiveBackground: View {
+    var tint: RGB?
+
+    var body: some View {
+        AuroraBackground(colors: Self.palette(for: tint), intensity: tint == nil ? 0.3 : 0.62)
+            .animation(.easeInOut(duration: 0.8), value: tint)
+    }
+
+    static func palette(for tint: RGB?) -> [Color] {
+        guard let tint else {
+            return [Color(red: 0.12, green: 0.25, blue: 0.70), Color(red: 0.35, green: 0.18, blue: 0.65),
+                    Color(red: 0.45, green: 0.15, blue: 0.45), Color(red: 0.05, green: 0.40, blue: 0.45)]
+        }
+        let hsv = tint.hsv
+        let saturation = max(0.3, hsv.s)
+        return [
+            RGB.hsv(hsv.h, saturation),
+            RGB.hsv(hsv.h + 0.07, saturation * 0.9),
+            RGB.hsv(hsv.h - 0.08, saturation),
+            RGB.hsv(hsv.h + 0.5, saturation * 0.55, 0.6)
+        ].map(\.swiftUIColor)
     }
 }
 

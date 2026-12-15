@@ -70,7 +70,7 @@ struct DeviceView: View {
             }
             .padding(16)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(LiveBackground(tint: model.liveColor))
         .navigationTitle(model.deviceName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

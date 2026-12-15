@@ -28,12 +28,14 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
             }
+            .listRowBackground(Theme.card)
 
             Section("Connection") {
                 LabeledContent("Light", value: model.selected == nil ? "Not connected" : model.deviceName)
                 LabeledContent("IP address", value: model.selected?.ip ?? "–")
                 LabeledContent("Status", value: model.statusSummary)
             }
+            .listRowBackground(Theme.card)
 
             Section {
                 if lock.enabled {
@@ -70,6 +72,7 @@ struct SettingsView: View {
             } footer: {
                 Text("Glow Control locks when you leave the app. The passcode is stored in this iPhone's Keychain. Forgot it? Delete and reinstall the app to reset it.")
             }
+            .listRowBackground(Theme.card)
 
             Section {
                 Label("Turn on LAN Control for the light in Govee Home.", systemImage: "switch.2")
@@ -79,6 +82,7 @@ struct SettingsView: View {
             } header: {
                 Text("If the light stops responding")
             }
+            .listRowBackground(Theme.card)
 
             Section("About") {
                 LabeledContent("Version", value: version)
@@ -86,9 +90,10 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
+            .listRowBackground(Theme.card)
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background.ignoresSafeArea())
+        .background(LiveBackground(tint: model.liveColor))
         .navigationTitle("Me")
         .fullScreenCover(item: $passcodePurpose) { purpose in
             PasscodeSheet(purpose: purpose, lock: lock)

@@ -31,16 +31,7 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
                 }
-                .background(alignment: .top) {
-                    ZStack(alignment: .top) {
-                        Theme.background
-                        RadialGradient(colors: [homeTint.opacity(model.state?.isOn == true ? 0.35 : 0.08), .clear],
-                                       center: .top, startRadius: 0, endRadius: 420)
-                            .frame(height: 520)
-                            .animation(.easeInOut(duration: 0.4), value: model.state?.displayColor)
-                    }
-                    .ignoresSafeArea()
-                }
+                .background(LiveBackground(tint: model.liveColor))
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { _ in
                     DeviceView(model: model)
@@ -123,7 +114,8 @@ struct HomeView: View {
                 .padding(14)
                 .background(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Theme.card)
+                        .fill(.ultraThinMaterial)
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.glassStroke, lineWidth: 1))
                         .overlay(
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .fill(LinearGradient(colors: [tint.opacity(isOn ? 0.28 : 0), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -276,7 +268,7 @@ struct AddDeviceView: View {
                 }
                 .padding(16)
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(LiveBackground(tint: model.liveColor))
             .navigationTitle("Add device")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
