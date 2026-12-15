@@ -52,6 +52,8 @@ struct SceneMaker: View {
                         if scene.name.isEmpty { scene.name = "My scene" }
                         model.saveCustomScene(scene)
                         close()
+                        // Restart it with the new settings, even if the old version was running.
+                        model.stopScene()
                         Task { await model.play(scene.scene) }
                     }
                     .disabled(draft.effect.colors.isEmpty)

@@ -186,8 +186,8 @@ final class ControlModel: ObservableObject {
 
     /// Runs an animated effect with fire-and-forget writes, about ten frames a second when fading.
     func startEffect(_ effect: Effect, id: String) async {
-        guard let device = selected, !effect.colors.isEmpty else { return }
         runningScene = nil
+        guard let device = selected, !effect.colors.isEmpty else { return }
         if state?.isOn == false { await send([.power(true)], feedback: false) }
         let sender: LAN.Sender
         do {
