@@ -1,0 +1,12 @@
+"Turn on the lights with ${applicationName}" = "Turn on the lights with ${applicationName}";
+"Turn on ${applicationName}" = "Turn on ${applicationName}";
+"${applicationName} on" = "${applicationName} on";
+"Turn off the lights with ${applicationName}" = "Turn off the lights with ${applicationName}";
+"Turn off ${applicationName}" = "Turn off ${applicationName}";
+"${applicationName} off" = "${applicationName} off";
+"Set ${scene} with ${applicationName}" = "Set ${scene} with ${applicationName}";
+"Set a scene with ${applicationName}" = "Set a scene with ${applicationName}";
+"Make the lights ${color} with ${applicationName}" = "Make the lights ${color} with ${applicationName}";
+"Change the color with ${applicationName}" = "Change the color with ${applicationName}";
+"Set the brightness with ${applicationName}" = "Set the brightness with ${applicationName}";
+"Dim the lights with ${applicationName}" = "Dim the lights with ${applicationName}";

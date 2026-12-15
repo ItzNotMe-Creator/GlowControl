@@ -1,0 +1,12 @@
+"Turn on the lights with ${applicationName}" = "Zet de lampen aan met ${applicationName}";
+"Turn on ${applicationName}" = "Zet ${applicationName} aan";
+"${applicationName} on" = "${applicationName} aan";
+"Turn off the lights with ${applicationName}" = "Zet de lampen uit met ${applicationName}";
+"Turn off ${applicationName}" = "Zet ${applicationName} uit";
+"${applicationName} off" = "${applicationName} uit";
+"Set ${scene} with ${applicationName}" = "Zet ${scene} aan met ${applicationName}";
+"Set a scene with ${applicationName}" = "Stel een scène in met ${applicationName}";
+"Make the lights ${color} with ${applicationName}" = "Maak de lampen ${color} met ${applicationName}";
+"Change the color with ${applicationName}" = "Verander de kleur met ${applicationName}";
+"Set the brightness with ${applicationName}" = "Stel de helderheid in met ${applicationName}";
+"Dim the lights with ${applicationName}" = "Dim de lampen met ${applicationName}";

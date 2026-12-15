@@ -31,7 +31,8 @@ final class AppLock: ObservableObject {
     init() {
         // Keychain items survive deleting the app, but UserDefaults do not. Clearing a leftover
         // passcode on a fresh install means deleting and reinstalling the app resets a forgotten code.
-        if !defaults.bool(forKey: installedKey) {
+        // Siri can start the app before the iPhone is unlocked, when saved settings are unreadable; skip it then.
+        if UIApplication.shared.isProtectedDataAvailable, !defaults.bool(forKey: installedKey) {
             PasscodeStore.delete()
             defaults.set(true, forKey: installedKey)
         }
@@ -41,7 +42,7 @@ final class AppLock: ObservableObject {
         if !enabled {
             stage = .unlocked
         } else {
-            stage = PasscodeStore.read() == nil ? .creating : .locked
+            stage = PasscodeStore.lookup() == .missing ? .creating : .locked
         }
     }
 
@@ -126,8 +127,7 @@ final class AppLock: ObservableObject {
     }
 
     func verify(_ code: String) -> Bool {
-        guard let stored = PasscodeStore.read() else { return false }
-        return stored == code
+        PasscodeStore.lookup() == .found(code)
     }
 
     func setPasscode(_ code: String) {
@@ -156,7 +156,7 @@ final class AppLock: ObservableObject {
     }
 
     func lock() {
-        guard enabled, PasscodeStore.read() != nil else { return }
+        guard enabled, PasscodeStore.lookup() != .missing else { return }
         stage = .locked
         triedBiometricsThisLock = false
     }
@@ -180,14 +180,24 @@ enum PasscodeStore {
          kSecAttrAccount as String: account]
     }
 
-    static func read() -> String? {
+    enum Lookup: Equatable {
+        case found(String)
+        /// No passcode was ever saved.
+        case missing
+        /// There may be one, but it can't be read now, for example while the iPhone is locked.
+        case unavailable
+    }
+
+    static func lookup() -> Lookup {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = result as? Data,
+              let code = String(data: data, encoding: .utf8) else { return .unavailable }
+        return .found(code)
     }
 
     static func save(_ code: String) {

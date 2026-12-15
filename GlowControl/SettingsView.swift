@@ -38,6 +38,17 @@ struct SettingsView: View {
             .listRowBackground(Theme.card)
 
             Section {
+                NavigationLink {
+                    SiriView(tint: model.liveColor)
+                } label: {
+                    Label("Siri & sunset", systemImage: "sunset.fill")
+                }
+            } footer: {
+                Text("Use your voice, or let the lights turn on by themselves at sunset.")
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
                 if lock.enabled {
                     if let name = lock.biometryName {
                         Toggle(isOn: $lock.biometricsEnabled) {

@@ -59,26 +59,17 @@ final class ControlModel: ObservableObject {
     private var effectTask: Task<Void, Never>?
 
     private let defaults = UserDefaults.standard
-    private let deviceKey = "glow.lan.devices"
-    private let selectionKey = "glow.lan.selection"
-    private let favoriteKey = "glow.favorites"
+    private let deviceKey = SavedLights.deviceKey
+    private let selectionKey = SavedLights.selectionKey
+    private let favoriteKey = SavedLights.favoriteKey
     private let nameKey = "glow.device.name"
-    private let customSceneKey = "glow.customScenes"
+    private let customSceneKey = SavedLights.customSceneKey
 
     init() {
-        if let data = defaults.data(forKey: deviceKey),
-           let saved = try? JSONDecoder().decode([LANDevice].self, from: data) {
-            devices = saved
-            selected = saved.first { $0.id == defaults.string(forKey: selectionKey) }
-        }
-        if let data = defaults.data(forKey: favoriteKey),
-           let saved = try? JSONDecoder().decode([Favorite].self, from: data) {
-            favorites = saved
-        }
-        if let data = defaults.data(forKey: customSceneKey),
-           let saved = try? JSONDecoder().decode([CustomScene].self, from: data) {
-            customScenes = saved
-        }
+        devices = SavedLights.devices
+        selected = SavedLights.selected
+        favorites = SavedLights.favorites
+        customScenes = SavedLights.customScenes
         if let name = defaults.string(forKey: nameKey), !name.isEmpty {
             deviceName = name
         }
@@ -250,12 +241,14 @@ final class ControlModel: ObservableObject {
             customScenes.append(scene)
         }
         defaults.set(try? JSONEncoder().encode(customScenes), forKey: customSceneKey)
+        GlowShortcuts.updateAppShortcutParameters()
     }
 
     func deleteCustomScene(_ scene: CustomScene) {
         if runningScene == scene.scene.id { runningScene = nil }
         customScenes.removeAll { $0.id == scene.id }
         defaults.set(try? JSONEncoder().encode(customScenes), forKey: customSceneKey)
+        GlowShortcuts.updateAppShortcutParameters()
     }
 
     func send(_ commands: [LANCommand], feedback: Bool = true, verify: Bool = true) async {
@@ -268,14 +261,14 @@ final class ControlModel: ObservableObject {
             var response = try await LAN.exchange(ip: selected.ip, commands: commands)
             // The H7025 status can lag a command by about half a second, so check again before reporting a mismatch.
             var checks = 0
-            while verify, !matches(response, commands: commands), checks < 4 {
+            while verify, !response.matches(commands), checks < 4 {
                 checks += 1
                 try await Task.sleep(for: .milliseconds(400))
                 response = try await LAN.exchange(ip: selected.ip)
             }
             update(response)
             guard verify else { return }
-            if matches(response, commands: commands) {
+            if response.matches(commands) {
                 message = "Light reported the requested setting."
                 if feedback { UISelectionFeedbackGenerator().selectionChanged() }
             } else {
@@ -318,6 +311,12 @@ final class ControlModel: ObservableObject {
     /// Stops an animated scene so live control (the wand) is not overwritten.
     func stopScene() {
         runningScene = nil
+    }
+
+    /// Takes over what Siri or a shortcut just did, so the app shows it straight away.
+    func adopt(_ status: LightStatus) {
+        update(status)
+        message = "Changed by Siri or a shortcut."
     }
 
     func setTimer(minutes: Int) {
@@ -378,18 +377,7 @@ final class ControlModel: ObservableObject {
 
     private func persistFavorites() {
         defaults.set(try? JSONEncoder().encode(favorites), forKey: favoriteKey)
-    }
-
-    private func matches(_ state: LightStatus, commands: [LANCommand]) -> Bool {
-        commands.allSatisfy { command in
-            switch command {
-            case .power(let on): return state.isOn == on
-            case .brightness(let value): return state.brightness == value
-            case .color(let rgb): return state.color == rgb && !state.isWhite
-            case .white(let kelvin): return state.colorTemInKelvin == LANCommand.clampKelvin(kelvin)
-            case .scan, .status: return true
-            }
-        }
+        GlowShortcuts.updateAppShortcutParameters()
     }
 }
 
@@ -402,5 +390,26 @@ extension RGB {
 
     func difference(from other: RGB) -> Int {
         abs(Int(r) - Int(other.r)) + abs(Int(g) - Int(other.g)) + abs(Int(b) - Int(other.b))
+    }
+}
+
+/// What the app saved on this iPhone. Siri reads the same data without opening the app.
+enum SavedLights {
+    static let deviceKey = "glow.lan.devices"
+    static let selectionKey = "glow.lan.selection"
+    static let favoriteKey = "glow.favorites"
+    static let customSceneKey = "glow.customScenes"
+
+    static var devices: [LANDevice] { read(deviceKey) }
+    static var favorites: [ControlModel.Favorite] { read(favoriteKey) }
+    static var customScenes: [CustomScene] { read(customSceneKey) }
+    static var selected: LANDevice? {
+        let id = UserDefaults.standard.string(forKey: selectionKey)
+        return devices.first { $0.id == id }
+    }
+
+    private static func read<T: Decodable>(_ key: String) -> [T] {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([T].self, from: data)) ?? []
     }
 }

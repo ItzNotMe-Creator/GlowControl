@@ -50,6 +50,13 @@ struct HomeView: View {
             if phase == .active { await model.run() }
             if phase == .background { model.pause() }
         }
+        .onAppear { GlowShortcuts.updateAppShortcutParameters() }
+        .onReceive(NotificationCenter.default.publisher(for: .siriWillControlLights)) { _ in
+            model.stopScene()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .siriDidControlLights)) { note in
+            if let status = note.object as? LightStatus { model.adopt(status) }
+        }
         .sheet(isPresented: $showAdd) {
             AddDeviceView(model: model) { path = ["device"] }
         }

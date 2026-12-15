@@ -285,6 +285,9 @@ struct MusicTab: View {
                 Task { await model.refresh() }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .siriWillControlLights)) { _ in
+            music.stop()
+        }
         .onChange(of: phase) { _, phase in
             if phase != .active { music.stop() }
         }

@@ -16,6 +16,19 @@ struct LightStatus: Codable, Equatable {
     var isOn: Bool { onOff == 1 }
     /// True when the light runs a white color temperature instead of RGB.
     var isWhite: Bool { (colorTemInKelvin ?? 0) > 0 }
+
+    /// Whether the light reports everything the commands asked for.
+    func matches(_ commands: [LANCommand]) -> Bool {
+        commands.allSatisfy { command in
+            switch command {
+            case .power(let on): return isOn == on
+            case .brightness(let value): return brightness == value
+            case .color(let rgb): return color == rgb && !isWhite
+            case .white(let kelvin): return colorTemInKelvin == LANCommand.clampKelvin(kelvin)
+            case .scan, .status: return true
+            }
+        }
+    }
 }
 
 struct LANDevice: Codable, Identifiable {
@@ -102,7 +115,43 @@ enum LAN {
         return host >> 24 == 10 || host >> 20 == 0xAC1 || host >> 16 == 0xC0A8
     }
 
+    /// Only one socket can listen on UDP 4002, so the app and Siri take turns.
+    private actor Turn {
+        private var taken = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        func take() async {
+            guard taken else {
+                taken = true
+                return
+            }
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func give() {
+            if waiting.isEmpty { taken = false } else { waiting.removeFirst().resume() }
+        }
+    }
+
+    private static let turn = Turn()
+
+    private static func takingTurns<T>(_ work: () async throws -> T) async throws -> T {
+        await turn.take()
+        do {
+            let result = try await work()
+            await turn.give()
+            return result
+        } catch {
+            await turn.give()
+            throw error
+        }
+    }
+
     static func discover() async throws -> [LANDevice] {
+        try await takingTurns { try await scan() }
+    }
+
+    private static func scan() async throws -> [LANDevice] {
         let socket = try Socket()
         try socket.joinDiscoveryGroup()
         var devices: [String: LANDevice] = [:]
@@ -129,6 +178,11 @@ enum LAN {
 
     static func exchange(ip: String, commands: [LANCommand] = []) async throws -> LightStatus {
         guard isPrivateAddress(ip) else { throw LANError.invalidAddress }
+        return try await takingTurns { try await converse(ip: ip, commands: commands) }
+    }
+
+    private static func converse(ip: String, commands: [LANCommand]) async throws -> LightStatus {
+        try Task.checkCancellation()
         let socket = try Socket()
         if !commands.isEmpty {
             // Require a fresh reply from the selected address before sending writes.
