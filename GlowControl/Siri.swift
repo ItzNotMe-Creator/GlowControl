@@ -251,7 +251,7 @@ struct SetLightBrightnessIntent: AppIntent {
     static var description = IntentDescription("Turns on your outdoor lights at a brightness from 1 to 100 percent.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
-    @Parameter(title: "Brightness percentage", controlStyle: .slider, inclusiveRange: (1, 100))
+    @Parameter(title: "Brightness percentage", controlStyle: .field, inclusiveRange: (1, 100))
     var level: Int
 
     static var parameterSummary: some ParameterSummary {
